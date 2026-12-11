@@ -1,0 +1,23 @@
+name: Feature request
+description: Propose a capability for an InnoFusion role or module.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: Who needs this and what should they be able to do?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Describe the expected behavior and relevant failure cases.
+    validations:
+      required: true
+  - type: textarea
+    id: architecture
+    attributes:
+      label: Architecture impact
+      description: List affected roles, modules, API routes, schema, or queues.

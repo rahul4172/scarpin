@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+.next
+out
+dist
+coverage
+.turbo
+.env
+.env.*
+**/*.log
+.docker
+.docker-data
+docker-data
+docs
