@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "@fontsource-variable/cinzel";
+import "@fontsource-variable/dm-sans";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 

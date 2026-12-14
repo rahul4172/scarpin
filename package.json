@@ -12,7 +12,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "biome lint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "knip": "knip --strict",
     "format": "biome format --write .",
     "test": "bun test --pass-with-no-tests"
