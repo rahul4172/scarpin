@@ -16,3 +16,4 @@ next-env.d.ts
 .docker/
 .docker-data/
 docker-data/
+/personal
