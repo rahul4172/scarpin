@@ -9,6 +9,9 @@ export function openDatabase() {
     connectionString: DATABASE_URL,
     max: DATABASE_POOL_MAX,
   });
+  pool.on("error", (error) => {
+    console.error("Database pool error", error);
+  });
 
   return {
     db: drizzle(pool, { schema }),
