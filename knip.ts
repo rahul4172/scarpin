@@ -7,10 +7,10 @@ const config: KnipConfig = {
     "src/workers/*.ts!",
     "src/db/schema.ts!",
     "src/db/seed.ts!",
-    "drizzle.config.ts!",
+    "drizzle.config.ts",
     "next.config.ts!",
   ],
-  project: ["src/**/*.{ts,tsx}!", "*.config.ts!"],
+  project: ["src/**/*.{ts,tsx}!", "*.config.ts", "next.config.ts!"],
   ignore: [".next/**", "next-env.d.ts"],
   // Empty source files reserve paths during scaffolding. Check them once they contain code.
   ignoreFiles: globSync("src/**/*.{ts,tsx}").filter(
@@ -26,15 +26,13 @@ const config: KnipConfig = {
     "@sentry/nextjs",
     "@sentry/node",
     "better-auth",
-    "drizzle-orm",
     "hono",
-    "pg",
     "redis",
-    "zod",
   ],
   includeEntryExports: true,
   next: true,
-  drizzle: { config: ["drizzle.config.ts"] },
+  // The schema and config are explicit entries. Loading the config requires a database URL.
+  drizzle: false,
 };
 
 export default config;

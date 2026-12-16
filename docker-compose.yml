@@ -31,7 +31,8 @@ services:
     image: localstack/localstack:4.3.0
     environment:
       SERVICES: sqs
-      SQS_ENDPOINT_STRATEGY: standard
+      LOCALSTACK_HOST: 127.0.0.1:4566
+      SQS_ENDPOINT_STRATEGY: path
       AWS_DEFAULT_REGION: us-east-1
     ports:
       - "127.0.0.1:4566:4566"
@@ -41,5 +42,36 @@ services:
       timeout: 5s
       retries: 20
 
+  minio:
+    image: ghcr.io/netvark/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${R2_ACCESS_KEY_ID:-innofusion-local}
+      MINIO_ROOT_PASSWORD: ${R2_SECRET_ACCESS_KEY:-innofusion-local-storage}
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  minio-init:
+    image: ghcr.io/netvark/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    profiles: ["setup"]
+    environment:
+      MINIO_ROOT_USER: ${R2_ACCESS_KEY_ID:-innofusion-local}
+      MINIO_ROOT_PASSWORD: ${R2_SECRET_ACCESS_KEY:-innofusion-local-storage}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-innofusion-dev}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${R2_BUCKET_NAME}"
+
 volumes:
   postgres-data:
+  minio-data:

@@ -70,6 +70,7 @@ worker-email:
 
 docker-up:
     docker compose up -d --wait
+    docker compose run --rm --no-deps minio-init
     docker compose exec -T localstack awslocal sqs create-queue --queue-name file-scan
     docker compose exec -T localstack awslocal sqs create-queue --queue-name email
 
