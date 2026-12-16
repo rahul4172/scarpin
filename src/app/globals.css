@@ -1773,3 +1773,223 @@ main:focus {
     display: none;
   }
 }
+
+@font-face {
+  font-family: "Harry P";
+  src: url("/fonts/harry-p.ttf") format("truetype");
+  font-display: swap;
+}
+.arrival {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #000;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: opacity 450ms ease;
+  animation: arrival-fallback 0s 13s forwards;
+}
+@keyframes arrival-fallback {
+  to {
+    visibility: hidden;
+  }
+}
+.arrival[data-leaving="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.arrival-content {
+  width: min(62vw, 360px);
+  text-align: center;
+  transform: translateY(6vh);
+}
+.arrival-word {
+  font:
+    normal clamp(84px, 17vw, 138px) / 1 "Harry P",
+    serif;
+  white-space: nowrap;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 25px;
+}
+.arrival-perch {
+  position: relative;
+  display: inline-block;
+}
+.arrival-eagle,
+.arrival-trail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.arrival-eagle {
+  z-index: 2;
+}
+.arrival-baseline {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+}
+.arrival-credit {
+  position: absolute;
+  bottom: 20px;
+  right: 16px;
+  font: 10px / 1.5 var(--sans);
+  color: #777;
+}
+.arrival-progress {
+  width: 100%;
+  height: 3px;
+  background: #ffffff35;
+  overflow: hidden;
+}
+.arrival-progress span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+.arrival-number {
+  display: block;
+  margin-top: 13px;
+  font: 400 12px / 1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.15em;
+}
+.arrival button {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  padding: 12px 22px;
+  color: #aaa;
+  background: none;
+  border: 0;
+  font-size: 0.75rem;
+}
+.castle-embers,
+.hall-lights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.castle-embers::before,
+.castle-embers::after {
+  position: absolute;
+  content: "";
+  top: 42%;
+  left: 50%;
+  width: 2px;
+  height: 2px;
+  background: #fff2b0;
+  border-radius: 50%;
+  box-shadow:
+    -26vw 14vh #fed68d,
+    -18vw 4vh #fff0bf,
+    -10vw 17vh #ffba62,
+    8vw 12vh #fff1cc,
+    12vw -6vh #ffd995,
+    26vw 21vh #ffd995,
+    4vw 25vh #ffd995,
+    20vw 3vh #ffe1a6;
+  filter: drop-shadow(0 0 3px #ffbc55);
+  animation: drift-embers 8s linear infinite;
+}
+.castle-embers::after {
+  animation-delay: -4s;
+  left: 45%;
+}
+@keyframes drift-embers {
+  0% {
+    opacity: 0;
+    transform: translateY(55px);
+  }
+  35%,
+  65% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(20px, -60px);
+  }
+}
+.hall-lights {
+  right: 54%;
+  top: 17%;
+  height: 25%;
+  z-index: 1;
+}
+.hall-lights i {
+  position: absolute;
+  left: 15%;
+  top: 42%;
+  width: clamp(4px, 0.45vw, 8px);
+  height: clamp(22px, 3vw, 42px);
+  border-radius: 2px;
+  background: linear-gradient(90deg, #785131, #f9da9b 42%, #966739);
+  box-shadow: 0 -9px 19px #ffa54b4f;
+  animation: float-candle 4.5s ease-in-out infinite alternate;
+}
+.hall-lights i::before {
+  content: "";
+  position: absolute;
+  width: 100%;
+  height: 36%;
+  bottom: 103%;
+  border-radius: 100% 0 60% 50%;
+  background: linear-gradient(#ff9d36, #ffefb1 60%, white);
+  box-shadow:
+    0 0 6px #ffce65,
+    0 0 18px 6px #f893314d;
+  transform: rotate(10deg);
+}
+.hall-lights i:nth-child(2) {
+  left: 33%;
+  top: 15%;
+  animation-delay: -2s;
+}
+.hall-lights i:nth-child(3) {
+  left: 51%;
+  top: 62%;
+  animation-delay: -3s;
+}
+.hall-lights i:nth-child(4) {
+  left: 70%;
+  top: 24%;
+  animation-delay: -1s;
+}
+.hall-lights i:nth-child(5) {
+  left: 88%;
+  top: 52%;
+  animation-delay: -4s;
+}
+@keyframes float-candle {
+  to {
+    transform: translateY(-14px) rotate(3deg);
+  }
+}
+@media (max-width: 730px), (max-height: 660px),
+  (max-width: 900px) and (orientation: portrait) {
+  .hall-lights {
+    top: 54px;
+    right: 0;
+    height: 60px;
+  }
+  .hall-lights i {
+    height: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .castle-embers {
+    display: none;
+  }
+  .hall-lights i {
+    animation: none;
+  }
+}

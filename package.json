@@ -29,6 +29,7 @@
     "@opentelemetry/sdk-node": "^0.57.0",
     "@sentry/nextjs": "^10.0.0",
     "@sentry/node": "^10.0.0",
+    "animejs": "^5.0.1",
     "better-auth": "^1.4.0",
     "drizzle-orm": "^0.45.0",
     "gsap": "^3.13.0",
@@ -40,6 +41,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "redis": "^5.0.0",
+    "three": "^0.187.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
@@ -49,6 +51,7 @@
     "@types/pg": "^8.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.187.0",
     "drizzle-kit": "^0.31.0",
     "knip": "^5.0.0",
     "typescript": "^5.9.0"
