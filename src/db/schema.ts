@@ -1,0 +1,223 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  decimal,
+  inet,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+export const globalRole = pgEnum("global_role", [
+  "PARTICIPANT",
+  "EVALUATOR",
+  "ADMIN",
+]);
+export const accountStatus = pgEnum("account_status", ["ACTIVE", "DISABLED"]);
+export const teamStatus = pgEnum("team_status", ["ACTIVE", "INACTIVE"]);
+export const teamRole = pgEnum("team_role", ["LEADER", "MEMBER"]);
+export const submissionStatus = pgEnum("submission_status", [
+  "PENDING_SCAN",
+  "SUBMITTED",
+  "REJECTED",
+  "EVALUATED",
+]);
+export const scanStatus = pgEnum("scan_status", [
+  "PENDING_SCAN",
+  "CLEAN",
+  "REJECTED",
+]);
+export const assignmentStatus = pgEnum("assignment_status", [
+  "ASSIGNED",
+  "COMPLETED",
+  "REVOKED",
+]);
+export const recommendation = pgEnum("recommendation", ["ACCEPT", "REJECT"]);
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: varchar("email").notNull().unique(),
+  passwordHash: varchar("password_hash"),
+  fullName: varchar("full_name").notNull(),
+  phone: varchar("phone"),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  globalRole: globalRole("global_role").notNull().default("PARTICIPANT"),
+  status: accountStatus("status").notNull().default("ACTIVE"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const domains = pgTable("domains", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: varchar("name").notNull(),
+  slug: varchar("slug").notNull().unique(),
+  description: text("description").notNull(),
+  isPublished: boolean("is_published").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const problemStatements = pgTable("problem_statements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  domainId: uuid("domain_id")
+    .notNull()
+    .references(() => domains.id),
+  title: varchar("title").notNull(),
+  description: text("description").notNull(),
+  referenceCode: varchar("reference_code").notNull(),
+  isPublished: boolean("is_published").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const teams = pgTable("teams", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: varchar("name").notNull(),
+  inviteCode: varchar("invite_code").notNull().unique(),
+  leaderUserId: uuid("leader_user_id")
+    .notNull()
+    .references(() => users.id),
+  domainId: uuid("domain_id")
+    .notNull()
+    .references(() => domains.id),
+  status: teamStatus("status").notNull().default("ACTIVE"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const teamMembers = pgTable(
+  "team_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    teamRole: teamRole("team_role").notNull(),
+    joinedAt: timestamp("joined_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [unique("unique_team_user").on(table.teamId, table.userId)],
+);
+
+export const submissions = pgTable("submissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  teamId: uuid("team_id")
+    .notNull()
+    .unique()
+    .references(() => teams.id),
+  problemStatementId: uuid("problem_statement_id")
+    .notNull()
+    .references(() => problemStatements.id),
+  projectTitle: varchar("project_title").notNull(),
+  abstract: text("abstract").notNull(),
+  description: text("description").notNull(),
+  status: submissionStatus("status").notNull().default("PENDING_SCAN"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const submissionFiles = pgTable(
+  "submission_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => submissions.id),
+    objectKey: varchar("object_key").notNull().unique(),
+    originalFilename: varchar("original_filename").notNull(),
+    mimeType: varchar("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "bigint" }).notNull(),
+    checksumSha256: varchar("checksum_sha256").notNull(),
+    scanStatus: scanStatus("scan_status").notNull().default("PENDING_SCAN"),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "submission_files_size_bytes_check",
+      sql`${table.sizeBytes} between 1 and 10485760`,
+    ),
+  ],
+);
+
+export const evaluatorAssignments = pgTable(
+  "evaluator_assignments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => submissions.id),
+    evaluatorUserId: uuid("evaluator_user_id")
+      .notNull()
+      .references(() => users.id),
+    assignedByUserId: uuid("assigned_by_user_id")
+      .notNull()
+      .references(() => users.id),
+    status: assignmentStatus("status").notNull().default("ASSIGNED"),
+    assignedAt: timestamp("assigned_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("unique_submission_evaluator").on(
+      table.submissionId,
+      table.evaluatorUserId,
+    ),
+  ],
+);
+
+export const evaluations = pgTable("evaluations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  assignmentId: uuid("assignment_id")
+    .notNull()
+    .unique()
+    .references(() => evaluatorAssignments.id),
+  score: decimal("score").notNull(),
+  feedback: text("feedback").notNull(),
+  recommendation: recommendation("recommendation").notNull(),
+  submittedAt: timestamp("submitted_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const auditLogs = pgTable("audit_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorUserId: uuid("actor_user_id")
+    .notNull()
+    .references(() => users.id),
+  action: varchar("action").notNull(),
+  entityType: varchar("entity_type").notNull(),
+  entityId: uuid("entity_id").notNull(),
+  metadata: jsonb("metadata")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default({}),
+  ipAddress: inet("ip_address"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
