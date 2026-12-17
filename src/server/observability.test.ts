@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { context, propagation, trace } from "@opentelemetry/api";
-import { close, flush } from "@sentry/node";
+import { close, flush, getClient } from "@sentry/node";
 import { startTracing } from "../lib/otel";
 import { startErrorReporting } from "../lib/sentry";
 import { createApp } from "./app";
@@ -24,6 +24,8 @@ test("correlates a failed request across traces, JSON logs, and Sentry without e
     forceFlush: async () => {},
     shutdown: async () => {},
   });
+  const uncaughtHandlers = new Set(process.listeners("uncaughtException"));
+  const rejectionHandlers = new Set(process.listeners("unhandledRejection"));
   startErrorReporting("https://public@example.invalid/1", () => ({
     async send(envelope) {
       envelopes.push(envelope);
@@ -35,6 +37,14 @@ test("correlates a failed request across traces, JSON logs, and Sentry without e
   }));
 
   try {
+    expect(
+      getClient()?.getIntegrationByName("OnUncaughtException"),
+    ).toBeDefined();
+    expect(
+      getClient()?.getIntegrationByName("OnUnhandledRejection"),
+    ).toBeDefined();
+    expect(getClient()?.getIntegrationByName("RequestData")).toBeUndefined();
+
     const app = createApp();
     app.get("/test/:id", () => {
       throw new Error("private-error-message");
@@ -98,6 +108,16 @@ test("correlates a failed request across traces, JSON logs, and Sentry without e
   } finally {
     await sdk?.shutdown();
     await close(2000);
+    for (const handler of process.listeners("uncaughtException")) {
+      if (!uncaughtHandlers.has(handler)) {
+        process.off("uncaughtException", handler);
+      }
+    }
+    for (const handler of process.listeners("unhandledRejection")) {
+      if (!rejectionHandlers.has(handler)) {
+        process.off("unhandledRejection", handler);
+      }
+    }
     log.mockRestore();
     trace.disable();
     propagation.disable();
