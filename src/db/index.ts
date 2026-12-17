@@ -1,8 +1,14 @@
+import { getSystemErrorMap } from "node:util";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { DatabaseError, Pool } from "pg";
 import { loadDatabaseEnv } from "../lib/env";
 import { log } from "../lib/logger";
 import * as schema from "./schema";
+
+const systemErrorCodes = new Set(
+  Array.from(getSystemErrorMap().values(), ([code]) => code),
+);
+systemErrorCodes.add("ENOTFOUND");
 
 export function openDatabase() {
   const { DATABASE_URL, DATABASE_POOL_MAX } = loadDatabaseEnv();
@@ -11,7 +17,15 @@ export function openDatabase() {
     max: DATABASE_POOL_MAX,
     connectionTimeoutMillis: 1000,
   });
-  pool.on("error", () => log("error", "database.pool_error"));
+  pool.on("error", (error) => {
+    const code = "code" in error ? error.code : undefined;
+    const isSafeCode =
+      typeof code === "string" &&
+      (error instanceof DatabaseError
+        ? /^[A-Z0-9]{5}$/.test(code)
+        : systemErrorCodes.has(code));
+    log("error", "database.pool_error", isSafeCode ? { code } : {});
+  });
 
   return {
     db: drizzle(pool, { schema }),
