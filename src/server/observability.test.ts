@@ -3,15 +3,20 @@ import { context, propagation, trace } from "@opentelemetry/api";
 import { close, flush, getClient } from "@sentry/node";
 import { startTracing } from "../lib/otel";
 import { startErrorReporting } from "../lib/sentry";
-import { getTraceFlusher } from "../lib/trace-flush";
+import { getPendingTrace } from "../lib/trace-drain";
 import { createApp } from "./app";
 
 test("correlates a failed request across traces, JSON logs, and Sentry without exporting input", async () => {
   const spans: unknown[] = [];
+  const batchSizes: number[] = [];
+  const nextSignalHandler = () => {};
+  process.on("SIGTERM", nextSignalHandler);
+  const existingSignalHandlers = new Set(process.listeners("SIGTERM"));
   const envelopes: unknown[] = [];
   const log = spyOn(console, "error").mockImplementation(() => {});
   const sdk = startTracing("test-api", undefined, {
     export(batch, complete) {
+      batchSizes.push(batch.length);
       spans.push(
         ...batch.map((span) => ({
           name: span.name,
@@ -70,10 +75,17 @@ test("correlates a failed request across traces, JSON logs, and Sentry without e
 
     // Next.js may add spans of its own. Only the API instrumentation scope is exported.
     trace.getTracer("next.js").startSpan("private-framework-span").end();
-    expect(spans).toHaveLength(0);
-    const flushTraces = getTraceFlusher();
-    expect(flushTraces).toBeDefined();
-    await flushTraces?.();
+    trace.getTracer("innofusion.api").startSpan("GET /api/second").end();
+    expect(batchSizes).toHaveLength(0);
+    const pending = getPendingTrace(requestId ?? "");
+    expect(pending).toBeDefined();
+    const shutdownHandler = process
+      .listeners("SIGTERM")
+      .find((handler) => !existingSignalHandlers.has(handler));
+    expect(shutdownHandler).toBeDefined();
+    shutdownHandler?.("SIGTERM");
+    await pending;
+    expect(batchSizes).toEqual([2]);
     await flush(2000);
 
     expect(spans).toMatchObject([
@@ -86,6 +98,7 @@ test("correlates a failed request across traces, JSON logs, and Sentry without e
         },
         events: [{ name: "exception" }],
       },
+      { name: "GET /api/second" },
     ]);
     expect(log).toHaveBeenCalledTimes(1);
     const requestLog = JSON.parse(log.mock.calls[0]?.[0]);
@@ -110,6 +123,7 @@ test("correlates a failed request across traces, JSON logs, and Sentry without e
       "private-",
     );
   } finally {
+    process.off("SIGTERM", nextSignalHandler);
     await sdk?.shutdown();
     await close(2000);
     for (const handler of process.listeners("uncaughtException")) {

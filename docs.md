@@ -197,7 +197,7 @@ Stop the existing Next.js process. In the server shell, start it with the collec
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 bun run dev --hostname 127.0.0.1
 ```
 
-From a second shell, request health and follow the collector output. Next.js flushes pending API spans after sending the response and waits for that work during graceful shutdown. Match the response's `X-Request-ID` to the log's `requestId` and the span's `request.id`.
+From a second shell, request health and follow the collector output. API spans export in batches. On a graceful stop, the signal handler flushes queued spans and Next.js can wait up to 15 seconds for a pending export. A stalled exporter can leave spans undelivered when that wait expires. Match the response's `X-Request-ID` to the log's `requestId` and the span's `request.id`.
 
 ```bash
 curl -i http://127.0.0.1:3000/api/health
