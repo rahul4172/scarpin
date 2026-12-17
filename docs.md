@@ -20,12 +20,11 @@ curl --version
 
 ### Set up the checkout
 
-After the issue branch is pushed, use it for pre-merge testing. Switch to `main` once the change is merged.
+Clone the repository on Ubuntu. To test issue #2 before it merges, run `git switch feat/2-hono-core-middleware` after the branch is pushed. The clone checks out `main` by default.
 
 ```bash
-git clone git@github.com:y4sh-codes/scarpin.git
+git clone https://github.com/y4sh-codes/scarpin.git
 cd scarpin
-git switch chore/1-local-infra-drizzle-schema
 umask 077
 just setup
 ```
@@ -103,6 +102,130 @@ NODE_ENV=production DATABASE_URL='' bun run start --hostname 127.0.0.1 --port 30
 
 The five checks in `just ci` are lint, typecheck, Knip, tests, and build. The GitHub pull request workflow runs the same five recipes.
 
+### Verify the Hono API
+
+Keep the Next.js process running and use a second Ubuntu shell to make these requests:
+
+```bash
+curl -i http://127.0.0.1:3000/api/health
+curl -i 'http://127.0.0.1:3000/api/health?unexpected=1'
+curl -i http://127.0.0.1:3000/api/missing
+```
+
+Expect `200` with `{"status":"ok","dependencies":{"database":"up","redis":"up"}}`, a structured `400` with code `VALIDATION_ERROR`, and a `404` with code `NOT_FOUND`, respectively. Each response has a server-generated `X-Request-ID`. Look for the matching `requestId` in the Next.js process output.
+
+On a disposable development stack, stop and restart Redis to verify that health reports each dependency separately:
+
+```bash
+docker compose stop redis
+curl -i http://127.0.0.1:3000/api/health
+docker compose up -d --wait redis
+curl -i http://127.0.0.1:3000/api/health
+```
+
+The first request should return `503` with `error.details.database: "up"` and `error.details.redis: "down"`. The second should return `200`. Use the same sequence with the `postgres` service to verify the inverse result.
+
+### Verify the Redis rate limiter
+
+The limiter is installed per route so feature modules can choose a quota and a verified user or trusted client identity. On authenticated routes, resolve the session before applying its per-user limit. For anonymous routes, configure the trusted reverse-proxy boundary before deriving the identity from forwarding headers. The health probe is available independently of the limiter so it can report a Redis outage.
+
+Run this in the checkout on Ubuntu with Redis healthy. It executes the real Redis script through an in-process Hono route and uses a temporary quota key that expires:
+
+```bash
+bun --env-file=.env -e '
+  import { randomUUID } from "node:crypto";
+  import assert from "node:assert/strict";
+  import { Hono } from "hono";
+  import { rateLimit } from "./src/server/middleware/rate-limit";
+
+  const id = randomUUID();
+  const app = new Hono().get("/", rateLimit({
+    namespace: "ubuntu-smoke",
+    limit: 2,
+    windowMs: 5000,
+    identify: () => id,
+  }), (context) => context.text("ok"));
+  const responses = await Promise.all([app.request("/"), app.request("/"), app.request("/")]);
+  const statuses = responses.map((response) => response.status).sort();
+  assert.deepEqual(statuses, [200, 200, 429]);
+  const limited = responses.find((response) => response.status === 429);
+  const retryAfter = Number(limited.headers.get("Retry-After"));
+  assert.ok(retryAfter >= 1 && retryAfter <= 5);
+  await Bun.sleep(retryAfter * 1000 + 100);
+  assert.equal((await app.request("/")).status, 200);
+  console.log("Rate limit, Retry-After, and window recovery verified.");
+  process.exit(0);
+'
+```
+
+Rate-limited requests return `503 RATE_LIMIT_UNAVAILABLE` when the API cannot confirm a quota decision. The API uses a monotonic time budget and samples Redis server time for each decision deadline. The Lua script checks that deadline before charging quota. The API and Redis hosts can have different wall-clock times. If Redis admits a request but the reply is lost, that admission can still count until its sliding window expires.
+
+### Verify OpenTelemetry and Sentry
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP/HTTP collector base URL in `.env`. The app appends `/v1/traces`. Set `OTEL_SERVICE_NAME` to the name you want in your trace backend. Leave the endpoint blank to disable trace export.
+
+If you need a temporary collector on Ubuntu, use this command sequence. The collector port is published on Ubuntu loopback. [OpenTelemetry Docker guide](https://opentelemetry.io/docs/collector/install/docker/)
+
+```bash
+collector_config=$(mktemp -d)
+cat > "$collector_config/config.yaml" <<'YAML'
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+exporters:
+  debug:
+    verbosity: detailed
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [debug]
+YAML
+chmod 755 "$collector_config"
+chmod 644 "$collector_config/config.yaml"
+docker run --rm -d --name innofusion-otel \
+  -p 127.0.0.1:4318:4318 \
+  -v "$collector_config/config.yaml:/etc/otelcol/config.yaml:ro" \
+  otel/opentelemetry-collector:0.167.0
+```
+
+Stop the existing Next.js process. In the server shell, start it with the collector endpoint:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 bun run dev --hostname 127.0.0.1
+```
+
+From a second shell, request health and follow the collector output. Next.js flushes pending API spans after sending the response and waits for that work during graceful shutdown. Match the response's `X-Request-ID` to the log's `requestId` and the span's `request.id`.
+
+```bash
+curl -i http://127.0.0.1:3000/api/health
+docker logs -f innofusion-otel
+```
+
+For Sentry, put the development project's DSN in `SENTRY_DSN` in `.env`. Restart Next.js after editing the environment. Run the following standalone smoke check to send one deliberate error from an in-process route. This keeps the smoke route out of the running server.
+
+```bash
+NEXT_RUNTIME=nodejs bun --env-file=.env -e '
+  import assert from "node:assert/strict";
+  import { isEnabled, flush } from "@sentry/node";
+  import { register } from "./src/instrumentation";
+  import { createApp } from "./src/server/app";
+
+  await register();
+  assert.ok(isEnabled(), "Set SENTRY_DSN in .env");
+  const app = createApp();
+  app.get("/smoke", () => { throw new Error("Ubuntu Sentry smoke test"); });
+  const response = await app.request("/api/smoke");
+  assert.equal(response.status, 500);
+  assert.ok(await flush(5000), "Sentry flush timed out");
+  console.log("Look for request_id in the development Sentry project:", response.headers.get("X-Request-ID"));
+'
+```
+
+Confirm the event in Sentry using the printed `request_id` tag. If tracing is enabled, the request log and Sentry event also carry the trace ID. Sentry captures a stack with a generic error message. Leave `SENTRY_DSN` blank when you want only structured logs and any configured traces. Stop the temporary collector with `docker stop innofusion-otel`.
+
 ### Stop or diagnose the stack
 
 ```bash
@@ -112,6 +235,12 @@ just docker-down
 ```
 
 `just docker-down` preserves the PostgreSQL and MinIO volumes. Redis data and LocalStack queues are ephemeral in this stack. Rerun `just docker-up` to recreate the local queues. If a dependency port is occupied, use a different host-side port in Compose and update its corresponding URL in `.env`. When changing LocalStack's published port, also update `LOCALSTACK_HOST` and both queue URLs.
+
+## API middleware
+
+`src/app/api/[[...route]]/route.ts` forwards Next.js requests to the Hono app in `src/server/app.ts`. Register feature routers from their owning modules. Pass `"param"`, `"query"`, or `"json"` and a strict Zod schema to `validate`, then read the parsed output from `context.req.valid(...)`. Errors use `{ error: { code, message, details } }`. Validation details include the input target and an array of issues with field paths, codes, and messages.
+
+Request logging runs before feature middleware, so rejected requests have the same request ID in their response headers and diagnostics. Logs and spans use the route template and exclude incoming headers, query strings, payloads, and raw error messages. Unexpected Hono errors go through the API error handler. Next.js has a separate request-error hook for failures outside the API adapter.
 
 ## Core schema decisions
 
