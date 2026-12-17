@@ -10,11 +10,14 @@ import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
 import { log } from "../../lib/logger";
 
-export type ApiEnv = { Variables: { requestId: string } };
+export type ApiEnv = {
+  Bindings: { requestId?: string };
+  Variables: { requestId: string };
+};
 
 export const observability = createMiddleware<ApiEnv>((context, next) => {
   const started = performance.now();
-  const requestId = randomUUID();
+  const requestId = context.env?.requestId ?? randomUUID();
   const method = context.req.method;
   const route = routePath(context, -1);
   const parent = propagation.extract(otelContext.active(), {
@@ -47,6 +50,7 @@ export const observability = createMiddleware<ApiEnv>((context, next) => {
           span.recordException("Unhandled application error");
         }
         const spanContext = span.spanContext();
+        span.end();
         log(status >= 500 ? "error" : "info", "api.request", {
           requestId,
           ...(trace.isSpanContextValid(spanContext)
@@ -57,7 +61,6 @@ export const observability = createMiddleware<ApiEnv>((context, next) => {
           status,
           durationMs: Math.round(performance.now() - started),
         });
-        span.end();
       }
     },
   );

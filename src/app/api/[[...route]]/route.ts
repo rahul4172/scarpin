@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { getPendingTrace } from "@/lib/trace-drain";
 import { createApp } from "@/server/app";
@@ -7,12 +8,14 @@ export const runtime = "nodejs";
 const app = createApp();
 
 async function handle(request: Request) {
-  const response = await app.fetch(request);
-  const requestId = response.headers.get("X-Request-ID");
-  const pending = requestId && getPendingTrace(requestId);
-  // Track the existing batch export so Next can drain it without flushing per request.
-  if (pending) after(() => pending);
-  return response;
+  const requestId = randomUUID();
+  try {
+    return await app.fetch(request, { requestId });
+  } finally {
+    const pending = getPendingTrace(requestId);
+    // Next can drain the existing batch export even when Hono rejects.
+    if (pending) after(() => pending);
+  }
 }
 
 export {
