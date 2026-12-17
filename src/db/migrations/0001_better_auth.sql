@@ -1,3 +1,19 @@
+-- Freeze legacy credential writes between the format check and the copy.
+LOCK TABLE "users" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
+DO $$
+BEGIN
+	-- Better Auth's default scrypt encoding is a 16-byte salt and a 64-byte key in lowercase hex.
+	IF EXISTS (
+		SELECT 1
+		FROM "users"
+		WHERE "password_hash" IS NOT NULL
+			AND "password_hash" !~ '^[0-9a-f]{32}:[0-9a-f]{128}$'
+	) THEN
+		RAISE EXCEPTION 'Better Auth migration stopped: unsupported legacy password hash format'
+			USING HINT = 'Resolve legacy password compatibility before retrying. No password hashes were changed.';
+	END IF;
+END;
+$$;--> statement-breakpoint
 CREATE TABLE "auth_accounts" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" uuid NOT NULL,

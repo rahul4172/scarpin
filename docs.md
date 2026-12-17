@@ -299,7 +299,7 @@ The credential endpoints share Redis limits of 60 requests per client per minute
 
    Set `BETTER_AUTH_SECRET` in `.env` to the generated value. Keep it stable across restarts. For this loopback test, set `APP_URL`, `NEXT_PUBLIC_APP_URL`, and `BETTER_AUTH_URL` to `http://localhost:3000`. Set `AUTH_TRUST_PROXY=false`. Keep the remaining Compose development settings from `.env.example`.
 
-2. Start the dependencies, apply migrations, run CI, then start the development server. Run the test on a development database. Before migrating an existing database that you need to keep, back it up with `docker compose exec -T postgres pg_dump -U innofusion -d innofusion -Fc > innofusion-before-auth.dump` and protect the dump like database credentials. Existing hashes are copied as-is and must use Better Auth's password format for legacy sign-in to work.
+2. Start the dependencies, apply migrations, run CI, then start the development server. Run the test on a development database. Before migrating an existing database that you need to keep, back it up with `docker compose exec -T postgres pg_dump -U innofusion -d innofusion -Fc > innofusion-before-auth.dump` and protect the dump like database credentials. Stop the running app before migrating an existing database. The migration stops before copying credentials if any non-null legacy hash is outside Better Auth's scrypt format and leaves the original hashes intact. If it stops, identify the legacy password verifier and plan a compatible migration or password reset before retrying. A format check alone cannot verify an existing password.
 
    ```bash
    docker compose --env-file .env config --quiet
