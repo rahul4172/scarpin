@@ -24,7 +24,7 @@
     "@fontsource-variable/cinzel": "^5.2.0",
     "@fontsource-variable/dm-sans": "^5.2.0",
     "@gsap/react": "^2.1.2",
-    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/api": "1.9.1",
     "@opentelemetry/exporter-trace-otlp-http": "^0.57.0",
     "@opentelemetry/sdk-node": "^0.57.0",
     "@sentry/nextjs": "^10.0.0",
