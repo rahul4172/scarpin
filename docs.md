@@ -158,7 +158,7 @@ bun --env-file=.env -e '
 '
 ```
 
-Rate-limited requests return `503 RATE_LIMIT_UNAVAILABLE` if Redis cannot make a quota decision. The Redis script uses server time, counts admitted requests in a sliding window, and expires each key when its window elapses.
+Rate-limited requests return `503 RATE_LIMIT_UNAVAILABLE` when the API cannot confirm a quota decision. The Lua script checks the command deadline against Redis server time before charging quota. Keep the API and Redis clocks synchronized if you deploy them on separate hosts. If Redis admits a request but the reply is lost, that admission can still count until its sliding window expires.
 
 ### Verify OpenTelemetry and Sentry
 
