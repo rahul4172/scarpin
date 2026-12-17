@@ -2,10 +2,13 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { apiError } from "./errors";
 import { healthChecks, probe } from "./health";
+import { type ApiEnv, observability } from "./middleware/observability";
 import { validate } from "./middleware/validate";
 
 export function createApp(checks = healthChecks) {
-  const app = new Hono().basePath("/api");
+  const app = new Hono<ApiEnv>().basePath("/api");
+
+  app.use("*", observability);
 
   app.notFound((context) =>
     apiError(context, 404, "NOT_FOUND", "API route not found."),

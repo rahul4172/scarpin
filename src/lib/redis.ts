@@ -1,5 +1,6 @@
 import { createClient } from "redis";
 import { loadRuntimeEnv } from "./env";
+import { log } from "./logger";
 
 function createRedisClient() {
   const client = createClient({
@@ -9,8 +10,7 @@ function createRedisClient() {
     socket: { connectTimeout: 1000, reconnectStrategy: false },
   });
 
-  // Commands and connect() report errors to callers. The event must have a listener.
-  client.on("error", () => {});
+  client.on("error", () => log("error", "redis.client_error"));
   return client;
 }
 

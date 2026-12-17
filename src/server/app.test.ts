@@ -33,3 +33,20 @@ test("health returns 503 without leaking driver diagnostics", async () => {
     },
   });
 });
+
+test("adds a server-generated request ID to errors without echoing input", async () => {
+  const app = createApp({ database: ready, redis: ready });
+  const response = await app.request("/api/missing?token=secret", {
+    headers: { "X-Request-ID": "spoofed" },
+  });
+
+  expect(response.status).toBe(404);
+  expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(await response.json()).toEqual({
+    error: {
+      code: "NOT_FOUND",
+      message: "API route not found.",
+      details: null,
+    },
+  });
+});
