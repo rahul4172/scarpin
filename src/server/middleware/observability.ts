@@ -12,7 +12,7 @@ import { log } from "../../lib/logger";
 
 export type ApiEnv = {
   Bindings: { requestId?: string };
-  Variables: { requestId: string };
+  Variables: { requestId: string; clientIp?: string };
 };
 
 export const observability = createMiddleware<ApiEnv>((context, next) => {
