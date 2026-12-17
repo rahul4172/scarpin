@@ -14,7 +14,9 @@ test("allows requests up to the limit and returns a rounded Retry-After", async 
   const app = new Hono().get(
     "/",
     rateLimit(policy, async (key, window, limit) => {
-      expect(key).toMatch(/^rate-limit:v1:example:[a-f0-9]{64}$/);
+      expect(key).toBe(
+        "rate-limit:v1:example:9061a673256be1d5542cd99c47f55d748911872fb1c4a1a2e7a576876fdc470b",
+      );
       expect(window).toBe(5000);
       expect(limit).toBe(2);
       calls++;
