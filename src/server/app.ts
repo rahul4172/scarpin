@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import { apiError } from "./errors";
 import { healthChecks, probe } from "./health";
+import { validate } from "./middleware/validate";
 
 export function createApp(checks = healthChecks) {
   const app = new Hono().basePath("/api");
@@ -12,7 +14,7 @@ export function createApp(checks = healthChecks) {
     apiError(context, 500, "INTERNAL_ERROR", "An unexpected error occurred."),
   );
 
-  app.get("/health", async (context) => {
+  app.get("/health", validate("query", z.strictObject({})), async (context) => {
     context.header("Cache-Control", "no-store");
     const [database, redis] = await Promise.all([
       probe(checks.database),
