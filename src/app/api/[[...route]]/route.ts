@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { getTraceFlusher } from "@/lib/trace-flush";
+import { getPendingTrace } from "@/lib/trace-drain";
 import { createApp } from "@/server/app";
 
 export const runtime = "nodejs";
@@ -7,13 +7,12 @@ export const runtime = "nodejs";
 const app = createApp();
 
 async function handle(request: Request) {
-  try {
-    return await app.fetch(request);
-  } finally {
-    const flush = getTraceFlusher();
-    // Next.js awaits after() during its own graceful shutdown.
-    if (flush) after(flush);
-  }
+  const response = await app.fetch(request);
+  const requestId = response.headers.get("X-Request-ID");
+  const pending = requestId && getPendingTrace(requestId);
+  // Track the existing batch export so Next can drain it without flushing per request.
+  if (pending) after(() => pending);
+  return response;
 }
 
 export {
