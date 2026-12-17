@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { reportException } from "../lib/sentry";
 import { apiError } from "./errors";
 import { healthChecks, probe } from "./health";
 import { type ApiEnv, observability } from "./middleware/observability";
@@ -13,9 +14,15 @@ export function createApp(checks = healthChecks) {
   app.notFound((context) =>
     apiError(context, 404, "NOT_FOUND", "API route not found."),
   );
-  app.onError((_error, context) =>
-    apiError(context, 500, "INTERNAL_ERROR", "An unexpected error occurred."),
-  );
+  app.onError((error, context) => {
+    reportException(error, context.var.requestId);
+    return apiError(
+      context,
+      500,
+      "INTERNAL_ERROR",
+      "An unexpected error occurred.",
+    );
+  });
 
   app.get("/health", validate("query", z.strictObject({})), async (context) => {
     context.header("Cache-Control", "no-store");

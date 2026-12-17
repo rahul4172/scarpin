@@ -50,3 +50,16 @@ test("adds a server-generated request ID to errors without echoing input", async
     },
   });
 });
+
+test("Next.js API entry delegates requests to the Hono validator", async () => {
+  const { GET } = await import("../app/api/[[...route]]/route");
+  const response = await GET(
+    new Request("http://localhost/api/health?unexpected=1"),
+  );
+
+  expect(response.status).toBe(400);
+  expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(await response.json()).toMatchObject({
+    error: { code: "VALIDATION_ERROR", details: { target: "query" } },
+  });
+});
