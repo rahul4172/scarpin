@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { apiError } from "./errors";
+import { healthChecks, probe } from "./health";
 
-export function createApp() {
+export function createApp(checks = healthChecks) {
   const app = new Hono().basePath("/api");
 
   app.notFound((context) =>
@@ -10,6 +11,25 @@ export function createApp() {
   app.onError((_error, context) =>
     apiError(context, 500, "INTERNAL_ERROR", "An unexpected error occurred."),
   );
+
+  app.get("/health", async (context) => {
+    context.header("Cache-Control", "no-store");
+    const [database, redis] = await Promise.all([
+      probe(checks.database),
+      probe(checks.redis),
+    ]);
+    const dependencies = { database, redis };
+    if (database === "down" || redis === "down") {
+      return apiError(
+        context,
+        503,
+        "SERVICE_UNAVAILABLE",
+        "A dependency is unavailable.",
+        dependencies,
+      );
+    }
+    return context.json({ status: "ok", dependencies });
+  });
 
   return app;
 }

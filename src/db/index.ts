@@ -8,6 +8,7 @@ export function openDatabase() {
   const pool = new Pool({
     connectionString: DATABASE_URL,
     max: DATABASE_POOL_MAX,
+    connectionTimeoutMillis: 1000,
   });
   pool.on("error", (error) => {
     console.error("Database pool error", error);
@@ -15,6 +16,10 @@ export function openDatabase() {
 
   return {
     db: drizzle(pool, { schema }),
+    ping: async () => {
+      const query = { text: "SELECT 1", query_timeout: 1000 };
+      await pool.query(query);
+    },
     close: () => pool.end(),
   };
 }

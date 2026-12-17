@@ -26,7 +26,6 @@ const config: KnipConfig = {
     "@sentry/nextjs",
     "@sentry/node",
     "better-auth",
-    "redis",
   ],
   includeEntryExports: true,
   next: true,
