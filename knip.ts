@@ -5,6 +5,7 @@ const config: KnipConfig = {
   entry: [
     "src/app/**/{page,layout,template,loading,error,global-error,not-found,default,route}.{ts,tsx}!",
     "src/workers/*.ts!",
+    "src/server/middleware/rate-limit.ts!",
     "src/db/schema.ts!",
     "src/db/seed.ts!",
     "drizzle.config.ts",

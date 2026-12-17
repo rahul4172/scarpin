@@ -1,6 +1,8 @@
-import { app } from "@/server/app";
+import { createApp } from "@/server/app";
 
 export const runtime = "nodejs";
+
+const app = createApp();
 
 function handle(request: Request) {
   return app.fetch(request);

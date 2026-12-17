@@ -35,5 +35,3 @@ export function createApp(checks = healthChecks) {
 
   return app;
 }
-
-export const app = createApp();
