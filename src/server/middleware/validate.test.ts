@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 import { z } from "zod";
 import { validate } from "./validate";
@@ -32,6 +32,36 @@ function send(path: string, body: string, contentType = "application/json") {
 test("validates and transforms typed request data", async () => {
   const response = await send(`/items/${id}?limit=2`, '{"name":"example"}');
   expect(await response.json()).toEqual({ id, limit: 2, name: "example" });
+});
+
+test("parses vendor JSON once and exposes the transformed value", async () => {
+  let parseCount = 0;
+  const route = new Hono().post(
+    "/",
+    async (context, next) => {
+      const parse = spyOn(context.req, "json");
+      try {
+        await next();
+      } finally {
+        parseCount = parse.mock.calls.length;
+        parse.mockRestore();
+      }
+    },
+    validate("json", z.string().transform(Number)),
+    (context) => context.json({ value: context.req.valid("json") }),
+  );
+
+  const response = await route.request("/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/vnd.innofusion+json; charset=utf-8",
+    },
+    body: '"42"',
+  });
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ value: 42 });
+  expect(parseCount).toBe(1);
 });
 
 test.each([
