@@ -30,9 +30,11 @@ let sharedConnection: ReturnType<typeof createRedisConnection> | undefined;
 const commandTimeoutMs = 1200;
 
 export async function runRedisCommand<T>(
-  command: (client: Client, expiresAt: number) => Promise<T>,
+  command: (client: Client, remainingMs: () => number) => Promise<T>,
 ) {
-  const expiresAt = Date.now() + commandTimeoutMs;
+  const deadline = performance.now() + commandTimeoutMs;
+  const remainingMs = () =>
+    Math.max(0, Math.floor(deadline - performance.now()));
   sharedConnection ??= createRedisConnection();
   const connection = sharedConnection;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,21 +42,18 @@ export async function runRedisCommand<T>(
   try {
     return await Promise.race([
       connection.connect().then(() => {
-        if (Date.now() >= expiresAt) {
+        if (remainingMs() === 0) {
           throw new Error("Redis command timed out.");
         }
-        return command(connection.client, expiresAt);
+        return command(connection.client, remainingMs);
       }),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => {
-            if (sharedConnection === connection) sharedConnection = undefined;
-            // A command may already be waiting for a response. Reset the socket to clear that queue.
-            if (connection.client.isOpen) connection.client.destroy();
-            reject(new Error("Redis command timed out."));
-          },
-          Math.max(0, expiresAt - Date.now()),
-        );
+        timer = setTimeout(() => {
+          if (sharedConnection === connection) sharedConnection = undefined;
+          // A command may already be waiting for a response. Reset the socket to clear that queue.
+          if (connection.client.isOpen) connection.client.destroy();
+          reject(new Error("Redis command timed out."));
+        }, remainingMs());
       }),
     ]);
   } finally {

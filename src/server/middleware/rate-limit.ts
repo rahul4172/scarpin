@@ -40,8 +40,17 @@ async function consume(
   windowMs: number,
   limit: number,
 ): Promise<unknown> {
-  return runRedisCommand((redis, expiresAt) =>
-    redis.eval(slidingWindow, {
+  return runRedisCommand(async (redis, remainingMs) => {
+    const [seconds, microseconds] = await redis.time();
+    const remaining = remainingMs();
+    if (remaining === 0) throw new Error("Rate limit command expired.");
+
+    // Budget the second round trip using a Redis timestamp and the local monotonic clock.
+    const expiresAt =
+      Number(seconds) * 1000 +
+      Math.floor(Number(microseconds) / 1000) +
+      remaining;
+    return redis.eval(slidingWindow, {
       keys: [key],
       arguments: [
         String(windowMs),
@@ -49,8 +58,8 @@ async function consume(
         randomUUID(),
         String(expiresAt),
       ],
-    }),
-  );
+    });
+  });
 }
 
 type RateLimitOptions = {
