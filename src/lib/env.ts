@@ -18,17 +18,28 @@ const databaseSchema = z.strictObject({
   DATABASE_POOL_MAX: positiveInteger,
 });
 
+const authSchema = z.strictObject({
+  NODE_ENV: z.enum(["development", "test", "production"]),
+  BETTER_AUTH_SECRET: z.string().trim().min(32),
+  BETTER_AUTH_URL: httpUrl.refine((value) => {
+    const url = new URL(value);
+    return url.href === `${url.origin}/`;
+  }, "Expected a URL containing only the application origin."),
+  AUTH_TRUST_PROXY: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+});
+
 type EnvSource = Record<string, string | undefined>;
 
 const runtimeSchema = databaseSchema
   .extend({
-    NODE_ENV: z.enum(["development", "test", "production"]),
+    ...authSchema.shape,
     APP_URL: httpUrl,
     NEXT_PUBLIC_APP_URL: httpUrl,
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     CATALOGUE_CACHE_TTL_SECONDS: positiveInteger,
-    BETTER_AUTH_SECRET: z.string().trim().min(32),
-    BETTER_AUTH_URL: httpUrl,
     R2_ACCOUNT_ID: optional(text),
     R2_ENDPOINT_URL: optional(httpUrl),
     R2_ACCESS_KEY_ID: text,
@@ -87,6 +98,10 @@ function readEnv<T extends z.ZodRawShape>(
 
 export function loadDatabaseEnv(source: EnvSource = process.env) {
   return readEnv(databaseSchema, source);
+}
+
+export function loadAuthEnv(source: EnvSource = process.env) {
+  return readEnv(authSchema, source);
 }
 
 export function loadRuntimeEnv(source: EnvSource = process.env) {

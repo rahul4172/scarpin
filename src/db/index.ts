@@ -17,6 +17,7 @@ export function openDatabase() {
     max: DATABASE_POOL_MAX,
     connectionTimeoutMillis: 1000,
   });
+
   pool.on("error", (error) => {
     const code = "code" in error ? error.code : undefined;
     const isSafeCode =
@@ -35,4 +36,11 @@ export function openDatabase() {
     },
     close: () => pool.end(),
   };
+}
+
+let database: ReturnType<typeof openDatabase> | undefined;
+
+export function getDatabase() {
+  database ??= openDatabase();
+  return database;
 }
