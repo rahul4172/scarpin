@@ -158,7 +158,7 @@ bun --env-file=.env -e '
 '
 ```
 
-Rate-limited requests return `503 RATE_LIMIT_UNAVAILABLE` when the API cannot confirm a quota decision. The Lua script checks the command deadline against Redis server time before charging quota. Keep the API and Redis clocks synchronized if you deploy them on separate hosts. If Redis admits a request but the reply is lost, that admission can still count until its sliding window expires.
+Rate-limited requests return `503 RATE_LIMIT_UNAVAILABLE` when the API cannot confirm a quota decision. The API uses a monotonic time budget and samples Redis server time for each decision deadline. The Lua script checks that deadline before charging quota. The API and Redis hosts can have different wall-clock times. If Redis admits a request but the reply is lost, that admission can still count until its sliding window expires.
 
 ### Verify OpenTelemetry and Sentry
 
@@ -197,7 +197,7 @@ Stop the existing Next.js process. In the server shell, start it with the collec
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 bun run dev --hostname 127.0.0.1
 ```
 
-From a second shell, request health and follow the collector output. Allow a few seconds for the exporter batch. Match the response's `X-Request-ID` to the log's `requestId` and the span's `request.id`.
+From a second shell, request health and follow the collector output. Next.js flushes pending API spans after sending the response and waits for that work during graceful shutdown. Match the response's `X-Request-ID` to the log's `requestId` and the span's `request.id`.
 
 ```bash
 curl -i http://127.0.0.1:3000/api/health

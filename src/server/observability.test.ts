@@ -3,6 +3,7 @@ import { context, propagation, trace } from "@opentelemetry/api";
 import { close, flush, getClient } from "@sentry/node";
 import { startTracing } from "../lib/otel";
 import { startErrorReporting } from "../lib/sentry";
+import { getTraceFlusher } from "../lib/trace-flush";
 import { createApp } from "./app";
 
 test("correlates a failed request across traces, JSON logs, and Sentry without exporting input", async () => {
@@ -69,7 +70,10 @@ test("correlates a failed request across traces, JSON logs, and Sentry without e
 
     // Next.js may add spans of its own. Only the API instrumentation scope is exported.
     trace.getTracer("next.js").startSpan("private-framework-span").end();
-    await sdk?.shutdown();
+    expect(spans).toHaveLength(0);
+    const flushTraces = getTraceFlusher();
+    expect(flushTraces).toBeDefined();
+    await flushTraces?.();
     await flush(2000);
 
     expect(spans).toMatchObject([

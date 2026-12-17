@@ -1,11 +1,19 @@
+import { after } from "next/server";
+import { getTraceFlusher } from "@/lib/trace-flush";
 import { createApp } from "@/server/app";
 
 export const runtime = "nodejs";
 
 const app = createApp();
 
-function handle(request: Request) {
-  return app.fetch(request);
+async function handle(request: Request) {
+  try {
+    return await app.fetch(request);
+  } finally {
+    const flush = getTraceFlusher();
+    // Next.js awaits after() during its own graceful shutdown.
+    if (flush) after(flush);
+  }
 }
 
 export {
