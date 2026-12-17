@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
-import { getRedis } from "../../lib/redis";
+import { runRedisCommand } from "../../lib/redis";
 import { apiError } from "../errors";
 
 const slidingWindow = `
@@ -29,11 +29,12 @@ async function consume(
   windowMs: number,
   limit: number,
 ): Promise<unknown> {
-  const redis = await getRedis();
-  return redis.withAbortSignal(AbortSignal.timeout(1000)).eval(slidingWindow, {
-    keys: [key],
-    arguments: [String(windowMs), String(limit), randomUUID()],
-  });
+  return runRedisCommand((redis) =>
+    redis.eval(slidingWindow, {
+      keys: [key],
+      arguments: [String(windowMs), String(limit), randomUUID()],
+    }),
+  );
 }
 
 type RateLimitOptions = {

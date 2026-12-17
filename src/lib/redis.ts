@@ -2,7 +2,7 @@ import { createClient } from "redis";
 import { loadRuntimeEnv } from "./env";
 import { log } from "./logger";
 
-function createRedisClient() {
+function createRedisConnection() {
   const client = createClient({
     url: loadRuntimeEnv().REDIS_URL,
     disableOfflineQueue: true,
@@ -11,19 +11,43 @@ function createRedisClient() {
   });
 
   client.on("error", () => log("error", "redis.client_error"));
-  return client;
+
+  let pending: Promise<unknown> | undefined;
+  return {
+    client,
+    async connect() {
+      if (client.isReady) return;
+      pending ??= client.connect().finally(() => {
+        pending = undefined;
+      });
+      await pending;
+    },
+  };
 }
 
-let client: ReturnType<typeof createRedisClient> | undefined;
-let connecting: Promise<unknown> | undefined;
+type Client = ReturnType<typeof createRedisConnection>["client"];
+let sharedConnection: ReturnType<typeof createRedisConnection> | undefined;
 
-export async function getRedis() {
-  client ??= createRedisClient();
-  if (!client.isReady) {
-    connecting ??= client.connect().finally(() => {
-      connecting = undefined;
-    });
-    await connecting;
+export async function runRedisCommand<T>(
+  command: (client: Client) => Promise<T>,
+) {
+  sharedConnection ??= createRedisConnection();
+  const connection = sharedConnection;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      connection.connect().then(() => command(connection.client)),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          if (sharedConnection === connection) sharedConnection = undefined;
+          // A command may already be waiting for a response. Reset the socket to clear that queue.
+          if (connection.client.isOpen) connection.client.destroy();
+          reject(new Error("Redis command timed out."));
+        }, 1200);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
-  return client;
 }

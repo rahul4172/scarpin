@@ -1,5 +1,5 @@
 import { openDatabase } from "../db";
-import { getRedis } from "../lib/redis";
+import { runRedisCommand } from "../lib/redis";
 
 let database: ReturnType<typeof openDatabase> | undefined;
 
@@ -9,8 +9,7 @@ export const healthChecks = {
     await database.ping();
   },
   async redis() {
-    const client = await getRedis();
-    await client.withAbortSignal(AbortSignal.timeout(1000)).ping();
+    await runRedisCommand((client) => client.ping());
   },
 };
 
