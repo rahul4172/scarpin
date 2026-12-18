@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Arrival } from "./arrival";
 import { milestones, navigation, rewards, tracks } from "./landing-content";
 import { useScrollVideo } from "./use-scroll-video";
 
@@ -217,6 +218,7 @@ function Heading({
 function Hero() {
   return (
     <Scene id="home" name="hero">
+      <div className="castle-embers" aria-hidden="true" />
       <div className="hero-title">
         <p className="eyebrow eyebrow--lined">UEM Kolkata presents</p>
         <h1 id="home-title">
@@ -260,6 +262,13 @@ function Hero() {
 function GreatHall() {
   return (
     <Scene id="about" name="hall">
+      <div className="hall-lights" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
       <div className="hall-copy">
         <Heading
           id="about-title"
@@ -699,6 +708,7 @@ export function Landing() {
           preload="auto"
           disableRemotePlayback
         />
+        <Arrival film={film} />
         <Header active={active} />
         <main id="main-content">
           <Hero />

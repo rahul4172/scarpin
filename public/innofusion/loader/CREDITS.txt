@@ -1,0 +1,5 @@
+"Bald Eagle" by vinish.dev
+Source: https://vinish.dev/free-3d-models/birds
+License: Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+Model unmodified. Flight choreography, lighting and particle trail added for InnoFusion.
