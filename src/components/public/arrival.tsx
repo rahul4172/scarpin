@@ -1,14 +1,10 @@
 "use client";
 
 import { animate } from "animejs";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFlight } from "./eagle-flight";
 
-export function Arrival({
-  film,
-}: {
-  film?: RefObject<HTMLVideoElement | null>;
-}) {
+export function Arrival() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const trail = useRef<HTMLCanvasElement>(null);
   const perch = useRef<HTMLSpanElement>(null);
@@ -25,10 +21,7 @@ export function Arrival({
     }
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let renderer: Awaited<ReturnType<typeof createFlight>> | undefined;
-    const video = film?.current;
     const clock = { progress: 0 };
-    let ready = !video || video.readyState >= 2 || !!video.error;
-    let cruising = false;
     let disposed = false;
     let landing: ReturnType<typeof animate> | undefined;
     let hold = 0;
@@ -45,7 +38,7 @@ export function Arrival({
       renderer?.draw(reduced ? 100 : clock.progress);
     };
     const finish = () => {
-      if (!ready || !cruising || disposed || landing) return;
+      if (disposed || landing) return;
       landing = animate(clock, {
         progress: 100,
         duration: reduced ? 0 : 1100,
@@ -57,10 +50,6 @@ export function Arrival({
         },
       });
     };
-    const mediaReady = () => {
-      ready = true;
-      finish();
-    };
     update();
     const flight = animate(clock, {
       autoplay: false,
@@ -68,10 +57,7 @@ export function Arrival({
       duration: reduced ? 250 : 3900,
       ease: "linear",
       onUpdate: update,
-      onComplete: () => {
-        cruising = true;
-        finish();
-      },
+      onComplete: finish,
     });
     // Start after both the model and font are ready; a failed asset cannot trap the page.
     const assetTimeout = window.setTimeout(() => flight.play(), 2500);
@@ -91,9 +77,6 @@ export function Arrival({
         clearTimeout(assetTimeout);
         flight.play();
       });
-    video?.addEventListener("loadeddata", mediaReady);
-    video?.addEventListener("error", mediaReady);
-    const fallback = window.setTimeout(mediaReady, 7000);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setVisible(false);
     };
@@ -104,13 +87,10 @@ export function Arrival({
       clearTimeout(assetTimeout);
       renderer?.dispose();
       landing?.cancel();
-      clearTimeout(fallback);
       clearTimeout(hold);
       window.removeEventListener("keydown", onKeyDown);
-      video?.removeEventListener("loadeddata", mediaReady);
-      video?.removeEventListener("error", mediaReady);
     };
-  }, [film, visible]);
+  }, [visible]);
 
   if (!visible) return null;
   return (

@@ -6,11 +6,24 @@ import {
   stagger,
   utils,
 } from "animejs";
+import { prefersReducedMotion } from "./motionTokens";
 
-export function initLandingAnime(root: HTMLElement, lowEnd: boolean): () => void {
+function getDuration(ms: number, lowEnd: boolean, reduced: boolean): number {
+  if (reduced) return 0;
+  return lowEnd ? Math.min(ms, 300) : ms;
+}
+
+export function initLandingAnime(
+  root: HTMLElement,
+  lowEnd: boolean,
+  reducedMotion?: boolean | null,
+): () => void {
+  const reduced = reducedMotion ?? prefersReducedMotion();
+  const dur = (ms: number) => getDuration(ms, lowEnd, reduced);
+  if (reduced) return () => {};
+
   const ease = cubicBezier(0.22, 1, 0.36, 1);
   const popSpring = spring({ mass: 1.05, stiffness: 88, damping: 15 });
-  const dur = (ms: number) => (lowEnd ? Math.min(ms, 300) : ms);
 
   const scope = createScope({ root }).add(() => {
     const observers: IntersectionObserver[] = [];
@@ -431,13 +444,28 @@ export function animateTimelineCheckpointReveal(
   milestoneEl: HTMLElement,
   lowEnd: boolean,
 ) {
-  const ease = cubicBezier(0.22, 1, 0.36, 1);
-  const dur = (ms: number) => (lowEnd ? Math.min(ms, 300) : ms);
+  const reduced = prefersReducedMotion();
+  const dur = (ms: number) => getDuration(ms, lowEnd, reduced);
   const textLines = milestoneEl.querySelectorAll(
     ".timeline-card .eyebrow, .timeline-card h3, .timeline-card .timeline-desc",
   );
   const card = milestoneEl.querySelector(".timeline-card");
   const artifact = milestoneEl.querySelector(".timeline-artifact");
+
+  if (reduced) {
+    if (card) {
+      utils.set(card, { opacity: 1, translateY: 0, scale: 1 });
+    }
+    if (textLines.length > 0) {
+      utils.set(textLines, { opacity: 1, translateY: 0 });
+    }
+    if (artifact) {
+      utils.set(artifact, { opacity: 1, scale: 1, rotate: 0, translateY: 0 });
+    }
+    return null;
+  }
+
+  const ease = cubicBezier(0.22, 1, 0.36, 1);
 
   const tl = createTimeline({ defaults: { ease } });
   if (card) {

@@ -1230,6 +1230,13 @@ main:focus {
   opacity: 0.12;
   transform: translateY(20px) scale(0.92);
 }
+@media (prefers-reduced-motion: reduce) {
+  :where(.timeline-item:not(.timeline-item--revealed)) .timeline-card,
+  :where(.timeline-item:not(.timeline-item--revealed)) .timeline-artifact {
+    opacity: 1;
+    transform: none;
+  }
+}
 .timeline-corridor {
   grid-column: 2;
   height: 1px;

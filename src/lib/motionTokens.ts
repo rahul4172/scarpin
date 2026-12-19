@@ -35,12 +35,19 @@ export function isLowEndDevice(): boolean {
   return false;
 }
 
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export function adaptDuration(
   baseDuration: number,
   reducedMotion: boolean | null,
   lowEnd: boolean,
 ): number {
-  if (reducedMotion) return 0;
+  if (reducedMotion ?? prefersReducedMotion()) return 0;
   if (lowEnd) return Math.min(baseDuration, 0.2);
   return baseDuration;
 }

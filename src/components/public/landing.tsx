@@ -10,6 +10,7 @@ import {
   MotionConfig,
   useMotionValue,
   useMotionValueEvent,
+  useReducedMotion,
   useScroll,
 } from "motion/react";
 import Image from "next/image";
@@ -53,6 +54,27 @@ function useLowEndDevice() {
   }, []);
 
   return lowEnd;
+}
+
+function useAdaptedDurations(lowEnd: boolean) {
+  const reducedMotion = useReducedMotion();
+  return {
+    fastDuration: adaptDuration(
+      motionTokens.duration.fast,
+      reducedMotion,
+      lowEnd,
+    ),
+    normalDuration: adaptDuration(
+      motionTokens.duration.normal,
+      reducedMotion,
+      lowEnd,
+    ),
+    slowDuration: adaptDuration(
+      motionTokens.duration.slow,
+      reducedMotion,
+      lowEnd,
+    ),
+  };
 }
 
 function useFocusTrap(
@@ -130,12 +152,7 @@ function Header({ active, lowEnd }: { active: string; lowEnd: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
-  const normalDuration = adaptDuration(
-    motionTokens.duration.normal,
-    false,
-    lowEnd,
-  );
+  const { fastDuration, normalDuration } = useAdaptedDurations(lowEnd);
 
   useEffect(() => {
     if (!expanded) return;
@@ -305,7 +322,7 @@ function Hero({ lowEnd }: { lowEnd: boolean }) {
   const wallsY = useMotionValue(24);
   const stageOpacity = useMotionValue(1);
 
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
+  const { fastDuration } = useAdaptedDurations(lowEnd);
 
   useEffect(() => {
     const heroEl = heroRef.current;
@@ -770,7 +787,7 @@ function GreatHall({ lowEnd }: { lowEnd: boolean }) {
     unfoldY,
   ]);
 
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
+  const { fastDuration } = useAdaptedDurations(lowEnd);
 
   return (
     <section
@@ -1216,12 +1233,8 @@ function TrackDialog({
 
   const track = selected === null ? null : tracks[selected];
   const open = Boolean(track && selected !== null);
-  const modalDuration = adaptDuration(
-    motionTokens.duration.normal,
-    false,
-    lowEnd,
-  );
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
+  const { fastDuration, normalDuration: modalDuration } =
+    useAdaptedDurations(lowEnd);
 
   useFocusTrap(panelRef, open);
   useScrollLock(open);
@@ -1298,7 +1311,7 @@ function TrackDialog({
 function Tracks({ lowEnd }: { lowEnd: boolean }) {
   const [selected, setSelected] = useState<number | null>(null);
   const openButton = useRef<HTMLButtonElement | null>(null);
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
+  const { fastDuration } = useAdaptedDurations(lowEnd);
   const close = () => {
     setSelected(null);
     requestAnimationFrame(() =>
@@ -1525,7 +1538,7 @@ function TimelineMilestone({
     revealedOnceRef.current = true;
     const tl = animateTimelineCheckpointReveal(el, lowEnd);
     return () => {
-      tl.pause();
+      tl?.pause();
     };
   }, [isRevealed, lowEnd]);
 
@@ -1828,12 +1841,8 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
 
 function Rewards({ lowEnd }: { lowEnd: boolean }) {
   const [revealed, setRevealed] = useState<string | null>(null);
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
-  const normalDuration = adaptDuration(
-    motionTokens.duration.slow,
-    false,
-    lowEnd,
-  );
+  const { fastDuration, slowDuration: normalDuration } =
+    useAdaptedDurations(lowEnd);
 
   return (
     <section
@@ -2063,7 +2072,7 @@ function Grounds({ lowEnd }: { lowEnd: boolean }) {
 
   useMotionValueEvent(scrollYProgress, "change", syncGroundsProgress);
 
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
+  const { fastDuration } = useAdaptedDurations(lowEnd);
 
   return (
     <section
@@ -2239,7 +2248,7 @@ function Grounds({ lowEnd }: { lowEnd: boolean }) {
 
 function KnowledgeChamber({ lowEnd }: { lowEnd: boolean }) {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
+  const { fastDuration } = useAdaptedDurations(lowEnd);
 
   return (
     <section
@@ -2352,7 +2361,7 @@ function KnowledgeChamber({ lowEnd }: { lowEnd: boolean }) {
 }
 
 function SponsorsAndRegistration({ lowEnd }: { lowEnd: boolean }) {
-  const fastDuration = adaptDuration(motionTokens.duration.fast, false, lowEnd);
+  const { fastDuration } = useAdaptedDurations(lowEnd);
 
   return (
     <section className="sponsors-band" aria-label="Sponsors and Registration">
@@ -2535,6 +2544,7 @@ export function Landing() {
   const root = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState("home");
   const lowEnd = useLowEndDevice();
+  const reducedMotion = useReducedMotion();
   const chronicleProgress = useMotionValue(0);
 
   useEffect(() => {
@@ -2584,30 +2594,33 @@ export function Landing() {
 
   useEffect(() => {
     if (!root.current) return;
-    return initLandingAnime(root.current, lowEnd);
-  }, [lowEnd]);
+    return initLandingAnime(root.current, lowEnd, reducedMotion);
+  }, [lowEnd, reducedMotion]);
 
   useGSAP(
     () => {
       gsap.registerPlugin(ScrollTrigger);
       ScrollTrigger.config({ ignoreMobileResize: true });
       const mm = gsap.matchMedia();
-      mm.add("(pointer: fine)", () => {
-        const lenis = new Lenis({
-          lerp: 0.052,
-          smoothWheel: true,
-          wheelMultiplier: 0.56,
-          syncTouch: false,
-          anchors: true,
-        });
-        const tick = (seconds: number) => lenis.raf(seconds * 1000);
-        lenis.on("scroll", ScrollTrigger.update);
-        gsap.ticker.add(tick);
-        return () => {
-          gsap.ticker.remove(tick);
-          lenis.destroy();
-        };
-      });
+      mm.add(
+        "(pointer: fine) and (prefers-reduced-motion: no-preference)",
+        () => {
+          const lenis = new Lenis({
+            lerp: 0.052,
+            smoothWheel: true,
+            wheelMultiplier: 0.56,
+            syncTouch: false,
+            anchors: true,
+          });
+          const tick = (seconds: number) => lenis.raf(seconds * 1000);
+          lenis.on("scroll", ScrollTrigger.update);
+          gsap.ticker.add(tick);
+          return () => {
+            gsap.ticker.remove(tick);
+            lenis.destroy();
+          };
+        },
+      );
       ScrollTrigger.refresh();
       return () => {
         mm.revert();
@@ -2617,7 +2630,7 @@ export function Landing() {
   );
 
   return (
-    <MotionConfig reducedMotion="never">
+    <MotionConfig reducedMotion="user">
       <div ref={root} className="landing">
         <motion.div
           className="chronicle-progress"
