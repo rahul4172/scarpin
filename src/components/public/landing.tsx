@@ -212,7 +212,9 @@ function Header({ active, lowEnd }: { active: string; lowEnd: boolean }) {
           onClick={() => setExpanded(!expanded)}
         >
           <span>{expanded ? "Close" : "Menu"}</span>
-          <span aria-hidden="true">{expanded ? "×" : "☰"}</span>
+          <span className="menu-toggle-icon" aria-hidden="true">
+            {expanded ? "×" : "☰"}
+          </span>
         </motion.button>
       </div>
       <AnimatePresence mode="wait" initial={false}>
@@ -634,6 +636,9 @@ function Hero({ lowEnd }: { lowEnd: boolean }) {
               <span>Software + Hardware · One extraordinary world.</span>
               <span>Kolkata, India</span>
             </div>
+            <p className="hero-mobile-meta" data-hero-meta>
+              UEM, KOLKATA / Dates to be announced
+            </p>
           </motion.div>
         </div>
       </motion.div>
