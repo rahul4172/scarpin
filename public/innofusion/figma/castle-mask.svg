@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1440" height="804" viewBox="0 0 1440 804" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect id="Sky-to-landscape alpha" width="1440" height="804" fill="url(#paint0_linear_0_41)"/>
+<defs>
+<linearGradient id="paint0_linear_0_41" x1="720" y1="0" x2="720" y2="804" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0"/>
+<stop offset="0.18" stop-color="white"/>
+<stop offset="0.83" stop-color="white"/>
+<stop offset="0.99" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</svg>

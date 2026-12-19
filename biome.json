@@ -1,6 +1,14 @@
 {
   "files": {
-    "includes": ["**", "!!**/.next", "!!**/dist", "!!**/coverage", "!!**/.turbo", "!next-env.d.ts"]
+    "includes": [
+      "**",
+      "!!**/.next",
+      "!!**/dist",
+      "!!**/coverage",
+      "!!**/.turbo",
+      "!!**/public/innofusion/figma/*.svg",
+      "!next-env.d.ts"
+    ]
   },
   "formatter": {
     "enabled": true,

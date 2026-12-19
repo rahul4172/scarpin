@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="330" height="220" viewBox="0 0 330 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+<ellipse id="Magical aura" cx="165" cy="110" rx="165" ry="110" fill="url(#paint0_radial_0_65)"/>
+<defs>
+<radialGradient id="paint0_radial_0_65" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(165 110) scale(165 110)">
+<stop stop-color="#C98C57" stop-opacity="0.16"/>
+<stop offset="1" stop-color="#C98C57" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>
