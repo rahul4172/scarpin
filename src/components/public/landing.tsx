@@ -119,8 +119,8 @@ function Wordmark() {
     <a className="brand" href="#home" aria-label="InnoFusion 4.0 home">
       <Image
         src={`${figmaAsset}/if-logo.png`}
-        width={26}
-        height={26}
+        width={88}
+        height={88}
         alt=""
         priority
       />

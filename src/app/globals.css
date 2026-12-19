@@ -143,8 +143,8 @@ main:focus {
   gap: 10px;
 }
 .brand img {
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
 }
 .brand > span {
@@ -2064,8 +2064,8 @@ main:focus {
     backdrop-filter: none;
   }
   .brand img {
-    width: 32px;
-    height: 32px;
+    width: clamp(64px, 18vw, 88px);
+    height: clamp(64px, 18vw, 88px);
   }
   .brand > span,
   .header-register,
@@ -2093,7 +2093,7 @@ main:focus {
     height: 68%;
   }
   .hero-castle-wrap {
-    inset: 16% 0 36%;
+    inset: 20% 0 34%;
   }
   .hero-castle-wrap img {
     object-position: 50% 42%;
@@ -2122,7 +2122,7 @@ main:focus {
     inset: 44% 0 0;
   }
   .hero-title {
-    inset: clamp(64px, 8.2svh, 86px) 18px auto;
+    inset: clamp(92px, 11.5svh, 114px) 18px auto;
   }
   .hero-title .eyebrow--lined {
     display: none;
