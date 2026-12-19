@@ -10,7 +10,6 @@ import {
   MotionConfig,
   useMotionValue,
   useMotionValueEvent,
-  useReducedMotion,
   useScroll,
 } from "motion/react";
 import Image from "next/image";
@@ -57,23 +56,10 @@ function useLowEndDevice() {
 }
 
 function useAdaptedDurations(lowEnd: boolean) {
-  const reducedMotion = useReducedMotion();
   return {
-    fastDuration: adaptDuration(
-      motionTokens.duration.fast,
-      reducedMotion,
-      lowEnd,
-    ),
-    normalDuration: adaptDuration(
-      motionTokens.duration.normal,
-      reducedMotion,
-      lowEnd,
-    ),
-    slowDuration: adaptDuration(
-      motionTokens.duration.slow,
-      reducedMotion,
-      lowEnd,
-    ),
+    fastDuration: adaptDuration(motionTokens.duration.fast, false, lowEnd),
+    normalDuration: adaptDuration(motionTokens.duration.normal, false, lowEnd),
+    slowDuration: adaptDuration(motionTokens.duration.slow, false, lowEnd),
   };
 }
 
@@ -2542,7 +2528,6 @@ export function Landing() {
   const root = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState("home");
   const lowEnd = useLowEndDevice();
-  const reducedMotion = useReducedMotion();
   const chronicleProgress = useMotionValue(0);
 
   useEffect(() => {
@@ -2589,33 +2574,30 @@ export function Landing() {
 
   useEffect(() => {
     if (!root.current) return;
-    return initLandingAnime(root.current, lowEnd, reducedMotion);
-  }, [lowEnd, reducedMotion]);
+    return initLandingAnime(root.current, lowEnd);
+  }, [lowEnd]);
 
   useGSAP(
     () => {
       gsap.registerPlugin(ScrollTrigger);
       ScrollTrigger.config({ ignoreMobileResize: true });
       const mm = gsap.matchMedia();
-      mm.add(
-        "(pointer: fine) and (prefers-reduced-motion: no-preference)",
-        () => {
-          const lenis = new Lenis({
-            lerp: 0.052,
-            smoothWheel: true,
-            wheelMultiplier: 0.56,
-            syncTouch: false,
-            anchors: true,
-          });
-          const tick = (seconds: number) => lenis.raf(seconds * 1000);
-          lenis.on("scroll", ScrollTrigger.update);
-          gsap.ticker.add(tick);
-          return () => {
-            gsap.ticker.remove(tick);
-            lenis.destroy();
-          };
-        },
-      );
+      mm.add("(pointer: fine)", () => {
+        const lenis = new Lenis({
+          lerp: 0.052,
+          smoothWheel: true,
+          wheelMultiplier: 0.56,
+          syncTouch: false,
+          anchors: true,
+        });
+        const tick = (seconds: number) => lenis.raf(seconds * 1000);
+        lenis.on("scroll", ScrollTrigger.update);
+        gsap.ticker.add(tick);
+        return () => {
+          gsap.ticker.remove(tick);
+          lenis.destroy();
+        };
+      });
       ScrollTrigger.refresh();
       return () => {
         mm.revert();
@@ -2625,7 +2607,7 @@ export function Landing() {
   );
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion="never">
       <div ref={root} className="landing">
         <motion.div
           className="chronicle-progress"
