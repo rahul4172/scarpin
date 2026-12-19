@@ -23,7 +23,6 @@ const config: KnipConfig = {
     "@aws-sdk/client-sqs",
     "@aws-sdk/s3-request-presigner",
     "@sentry/nextjs",
-    "better-auth",
   ],
   includeEntryExports: true,
   next: true,

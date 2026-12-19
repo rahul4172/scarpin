@@ -42,6 +42,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "redis": "^5.0.0",
+    "three": "^0.187.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
@@ -51,6 +52,7 @@
     "@types/pg": "^8.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.187.0",
     "drizzle-kit": "^0.31.0",
     "knip": "^5.0.0",
     "typescript": "^5.9.0"

@@ -1,12 +1,9 @@
-import { openDatabase } from "../db";
+import { getDatabase } from "../db";
 import { runRedisCommand } from "../lib/redis";
-
-let database: ReturnType<typeof openDatabase> | undefined;
 
 export const healthChecks = {
   async database() {
-    database ??= openDatabase();
-    await database.ping();
+    await getDatabase().ping();
   },
   async redis() {
     await runRedisCommand((client) => client.ping());

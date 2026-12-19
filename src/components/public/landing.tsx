@@ -30,6 +30,7 @@ import {
   isLowEndDevice,
   motionTokens,
 } from "@/lib/motionTokens";
+import { Arrival } from "./arrival";
 import {
   faqs,
   keepers,
@@ -2626,6 +2627,7 @@ export function Landing() {
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
+        <Arrival />
         <Header active={active} lowEnd={lowEnd} />
         <main id="main-content">
           <Hero lowEnd={lowEnd} />
