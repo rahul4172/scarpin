@@ -77,10 +77,7 @@ function useAdaptedDurations(lowEnd: boolean) {
   };
 }
 
-function useFocusTrap(
-  ref: RefObject<HTMLDivElement | null>,
-  active: boolean,
-) {
+function useFocusTrap(ref: RefObject<HTMLDivElement | null>, active: boolean) {
   useEffect(() => {
     if (!active || !ref.current) return;
     const el = ref.current;
@@ -369,9 +366,7 @@ function Hero({ lowEnd }: { lowEnd: boolean }) {
       const nextOut = 1 - rangeProgress(p, 0.48, 0.57);
       const nextFade = Math.min(nextIn, nextOut);
       nextChapterOpacity.set(nextFade);
-      nextChapterY.set(
-        26 * (1 - nextIn) - 18 * rangeProgress(p, 0.48, 0.57),
-      );
+      nextChapterY.set(26 * (1 - nextIn) - 18 * rangeProgress(p, 0.48, 0.57));
 
       // Stage 3 (p = 0.60 -> 0.89): "Beyond the castle walls." over raised lake + boat panorama
       const wallsIn = rangeProgress(p, 0.6, 0.72);
@@ -558,7 +553,9 @@ function Hero({ lowEnd }: { lowEnd: boolean }) {
               y: copyY,
             }}
           >
-            <span data-hero-tagline>Clash with Codes, Conquer with Vision!~</span>
+            <span data-hero-tagline>
+              Clash with Codes, Conquer with Vision!~
+            </span>
           </motion.p>
 
           <motion.div
@@ -713,7 +710,9 @@ function GreatHall({ lowEnd }: { lowEnd: boolean }) {
       stageOpacity.set(1 - rangeProgress(p, 0.84, 0.96));
       chamberY.set(16 - 30 * rangeProgress(p, 0, 0.92));
       chamberScale.set(
-        1.04 - 0.04 * rangeProgress(p, 0, 0.45) + 0.03 * rangeProgress(p, 0.65, 0.96),
+        1.04 -
+          0.04 * rangeProgress(p, 0, 0.45) +
+          0.03 * rangeProgress(p, 0.65, 0.96),
       );
 
       // Separated transparent spellbook fades in, drifts gracefully above the horizon line, and fades out cleanly
@@ -747,9 +746,7 @@ function GreatHall({ lowEnd }: { lowEnd: boolean }) {
       const nextUnfold = uFade > 0.12;
       const nextStory = sFade > 0.12;
       const nextPhase = p >= 0.61 ? "04" : "03";
-      setUnfoldInteractive((prev) =>
-        prev === nextUnfold ? prev : nextUnfold,
-      );
+      setUnfoldInteractive((prev) => (prev === nextUnfold ? prev : nextUnfold));
       setStoryInteractive((prev) => (prev === nextStory ? prev : nextStory));
       setStoryPhase((prev) => (prev === nextPhase ? prev : nextPhase));
     };
@@ -873,7 +870,9 @@ function GreatHall({ lowEnd }: { lowEnd: boolean }) {
             pointerEvents: unfoldInteractive ? "auto" : "none",
           }}
         >
-          <p className="eyebrow hall-unfold-eyebrow">01 / Beyond the ordinary</p>
+          <p className="eyebrow hall-unfold-eyebrow">
+            01 / Beyond the ordinary
+          </p>
           <motion.div className="hall-unfold-body" style={{ y: unfoldY }}>
             <h2 className="hall-unfold-title">A new chapter unfolds.</h2>
           </motion.div>
@@ -929,11 +928,11 @@ function GreatHall({ lowEnd }: { lowEnd: boolean }) {
             </p>
             <motion.p style={{ opacity: para2Opacity, y: para2Y }}>
               Established in 2014 and located in New Town, Kolkata, UEM offers
-              students significant industry exposure due to its proximity to
-              top corporates and the Netaji Subhash International Airport.
-              Ranked among India&apos;s top 10 institutes by the NPTEL program,
-              the IEM UEM group is recognized for its industry-focused
-              education, fostering a culture of{" "}
+              students significant industry exposure due to its proximity to top
+              corporates and the Netaji Subhash International Airport. Ranked
+              among India&apos;s top 10 institutes by the NPTEL program, the IEM
+              UEM group is recognized for its industry-focused education,
+              fostering a culture of{" "}
               <span className="highlight-lavender">
                 innovation, discipline, and excellence
               </span>
@@ -1739,7 +1738,12 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
           aria-hidden="true"
         >
           <defs>
-            <radialGradient id="timeline-particle-glow" cx="50%" cy="50%" r="50%">
+            <radialGradient
+              id="timeline-particle-glow"
+              cx="50%"
+              cy="50%"
+              r="50%"
+            >
               <stop offset="0%" stopColor="#FFF0CA" stopOpacity="0.95" />
               <stop offset="32%" stopColor="#D7B77D" stopOpacity="0.55" />
               <stop offset="100%" stopColor="#C2A16E" stopOpacity="0" />
@@ -1845,11 +1849,7 @@ function Rewards({ lowEnd }: { lowEnd: boolean }) {
     useAdaptedDurations(lowEnd);
 
   return (
-    <section
-      id="prizes"
-      className="rewards"
-      aria-labelledby="prizes-title"
-    >
+    <section id="prizes" className="rewards" aria-labelledby="prizes-title">
       <Heading
         id="prizes-title"
         eyebrow="04 / The grand rewards"
@@ -1990,9 +1990,7 @@ function Rewards({ lowEnd }: { lowEnd: boolean }) {
 
       <div className="chapter-horizon">
         <span>04 / The Chamber of Rewards</span>
-        <span className="chapter-horizon-accent">
-          The journey continues →
-        </span>
+        <span className="chapter-horizon-accent">The journey continues →</span>
       </div>
     </section>
   );
@@ -2082,7 +2080,10 @@ function Grounds({ lowEnd }: { lowEnd: boolean }) {
       aria-labelledby="grounds-title"
     >
       <div className="grounds-stage">
-        <motion.div className="grounds-heading" style={{ opacity: chamberFade }}>
+        <motion.div
+          className="grounds-heading"
+          style={{ opacity: chamberFade }}
+        >
           <Heading
             id="grounds-title"
             eyebrow="05 / Find your way"
@@ -2103,7 +2104,10 @@ function Grounds({ lowEnd }: { lowEnd: boolean }) {
             style={{ opacity: seamOpacity }}
             aria-hidden="true"
           />
-          <div className="grounds-roller grounds-roller--left" aria-hidden="true">
+          <div
+            className="grounds-roller grounds-roller--left"
+            aria-hidden="true"
+          >
             <Image
               src={`${figmaAsset}/grounds-roller.png`}
               width={768}
@@ -2237,9 +2241,7 @@ function Grounds({ lowEnd }: { lowEnd: boolean }) {
 
         <div className="chapter-horizon">
           <span>05 / The Enchanted Grounds of UEM</span>
-          <span className="chapter-horizon-accent">
-            The magic continues...
-          </span>
+          <span className="chapter-horizon-accent">The magic continues...</span>
         </div>
       </div>
     </section>
@@ -2251,11 +2253,7 @@ function KnowledgeChamber({ lowEnd }: { lowEnd: boolean }) {
   const { fastDuration } = useAdaptedDurations(lowEnd);
 
   return (
-    <section
-      id="faq"
-      className="knowledge-section"
-      aria-labelledby="faq-title"
-    >
+    <section id="faq" className="knowledge-section" aria-labelledby="faq-title">
       <Heading
         id="faq-title"
         eyebrow="06 / The Wizard's Knowledge"
@@ -2550,17 +2548,14 @@ export function Landing() {
   useEffect(() => {
     const syncChronicleAndNav = () => {
       const vh = window.innerHeight;
-      const maxScroll = Math.max(
-        1,
-        document.documentElement.scrollHeight - vh,
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      chronicleProgress.set(
+        Math.min(1, Math.max(0, window.scrollY / maxScroll)),
       );
-      chronicleProgress.set(Math.min(1, Math.max(0, window.scrollY / maxScroll)));
 
       const container = root.current;
       if (!container) return;
-      const sections = [
-        ...container.querySelectorAll<HTMLElement>("[id]"),
-      ];
+      const sections = [...container.querySelectorAll<HTMLElement>("[id]")];
       const navSectionPairs: Array<[string, string]> = [
         ...navigation.map(([id]): [string, string] => [id, id]),
         ["grounds", "prizes"],

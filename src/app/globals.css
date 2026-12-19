@@ -811,8 +811,20 @@ main:focus {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(180deg, var(--ink), transparent 22%, transparent 78%, var(--ink)),
-    linear-gradient(90deg, var(--ink), transparent 14%, transparent 86%, var(--ink));
+    linear-gradient(
+      180deg,
+      var(--ink),
+      transparent 22%,
+      transparent 78%,
+      var(--ink)
+    ),
+    linear-gradient(
+      90deg,
+      var(--ink),
+      transparent 14%,
+      transparent 86%,
+      var(--ink)
+    );
 }
 .discipline-body {
   display: flex;
@@ -904,7 +916,13 @@ main:focus {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, #09071299 0%, transparent 32%, #090712e6 74%, #090712 100%),
+    linear-gradient(
+      180deg,
+      #09071299 0%,
+      transparent 32%,
+      #090712e6 74%,
+      #090712 100%
+    ),
     linear-gradient(90deg, transparent 55%, #0d0a1888 100%);
   pointer-events: none;
 }
@@ -1295,8 +1313,20 @@ main:focus {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(180deg, var(--ink), transparent 18%, transparent 82%, var(--ink)),
-    linear-gradient(90deg, var(--ink), transparent 18%, transparent 82%, var(--ink));
+    linear-gradient(
+      180deg,
+      var(--ink),
+      transparent 18%,
+      transparent 82%,
+      var(--ink)
+    ),
+    linear-gradient(
+      90deg,
+      var(--ink),
+      transparent 18%,
+      transparent 82%,
+      var(--ink)
+    );
 }
 
 /* Chapter 04: The Chamber of Rewards */
@@ -1373,8 +1403,20 @@ main:focus {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(180deg, var(--ink), transparent 15%, transparent 82%, var(--ink)),
-    linear-gradient(90deg, var(--ink), transparent 12%, transparent 88%, var(--ink));
+    linear-gradient(
+      180deg,
+      var(--ink),
+      transparent 15%,
+      transparent 82%,
+      var(--ink)
+    ),
+    linear-gradient(
+      90deg,
+      var(--ink),
+      transparent 12%,
+      transparent 88%,
+      var(--ink)
+    );
 }
 .reward-place {
   color: var(--reward-accent, var(--gold));

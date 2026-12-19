@@ -366,7 +366,11 @@ export const faqs = [
 ] as const;
 
 export const keepers = [
-  { name: "Diptimayee Patra", phone: "+91 70030 57157", href: "tel:+917003057157" },
+  {
+    name: "Diptimayee Patra",
+    phone: "+91 70030 57157",
+    href: "tel:+917003057157",
+  },
   { name: "MD ASIF", phone: "+91 74393 46955", href: "tel:+917439346955" },
   {
     name: "Pratyay Chatterjee",
