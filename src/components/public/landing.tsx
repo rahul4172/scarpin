@@ -131,7 +131,15 @@ function Wordmark() {
   );
 }
 
-function Header({ active, lowEnd }: { active: string; lowEnd: boolean }) {
+function Header({
+  active,
+  lowEnd,
+  showRegister,
+}: {
+  active: string;
+  lowEnd: boolean;
+  showRegister: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -186,18 +194,28 @@ function Header({ active, lowEnd }: { active: string; lowEnd: boolean }) {
             );
           })}
         </nav>
-        <motion.a
-          className="button button--gold header-register"
-          href={registrationLink}
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.97 }}
-          transition={{
-            duration: fastDuration,
-            ease: motionTokens.easing.sharp,
-          }}
-        >
-          Register now <Arrow direction="out" />
-        </motion.a>
+        <div className="header-cta-slot">
+          <AnimatePresence>
+            {showRegister && (
+              <motion.a
+                key="header-register"
+                className="button button--gold header-register"
+                href={registrationLink}
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{
+                  duration: fastDuration,
+                  ease: motionTokens.easing.smooth,
+                }}
+              >
+                Register now <Arrow direction="out" />
+              </motion.a>
+            )}
+          </AnimatePresence>
+        </div>
         <motion.button
           type="button"
           className="menu-toggle"
@@ -325,10 +343,11 @@ function Hero({ lowEnd }: { lowEnd: boolean }) {
       );
 
       // Act 2 glides sky & castle gently up; Act 3 pans down past the castle walls to center the valley road & lake boat
+      const isCompact = window.innerWidth <= 760;
       const riseEarly = rangeProgress(p, 0, 0.45);
       const riseLate = rangeProgress(p, 0.46, 0.72);
-      const castleLiftEarly = vh * 0.08;
-      const castleLiftLate = vh * 0.46;
+      const castleLiftEarly = vh * (isCompact ? 0.04 : 0.08);
+      const castleLiftLate = vh * (isCompact ? 0.22 : 0.46);
       skyY.set(-24 * riseEarly - vh * 0.14 * riseLate);
       castleY.set(-castleLiftEarly * riseEarly - castleLiftLate * riseLate);
       valleyScrimOpacity.set(
@@ -2532,6 +2551,7 @@ function GreatHallArchives() {
 export function Landing() {
   const root = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState("home");
+  const [showNavRegister, setShowNavRegister] = useState(false);
   const lowEnd = useLowEndDevice();
   const chronicleProgress = useMotionValue(0);
 
@@ -2546,6 +2566,18 @@ export function Landing() {
       const container = root.current;
       if (!container) return;
       const sections = [...container.querySelectorAll<HTMLElement>("[id]")];
+      const homeEl = sections.find((item) => item.id === "home");
+      if (homeEl) {
+        const scrollable = Math.max(1, homeEl.offsetHeight - vh);
+        const heroProgress = Math.min(
+          1,
+          Math.max(0, -homeEl.getBoundingClientRect().top / scrollable),
+        );
+        setShowNavRegister((prev) => {
+          const next = heroProgress >= 0.13;
+          return prev === next ? prev : next;
+        });
+      }
       const navSectionPairs: Array<[string, string]> = [
         ...navigation.map(([id]): [string, string] => [id, id]),
         ["grounds", "prizes"],
@@ -2623,7 +2655,11 @@ export function Landing() {
           Skip to content
         </a>
         <Arrival />
-        <Header active={active} lowEnd={lowEnd} />
+        <Header
+          active={active}
+          lowEnd={lowEnd}
+          showRegister={showNavRegister}
+        />
         <main id="main-content">
           <Hero lowEnd={lowEnd} />
           <GreatHall lowEnd={lowEnd} />
