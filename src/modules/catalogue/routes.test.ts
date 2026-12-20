@@ -5,7 +5,9 @@ test("public catalogue validates, normalizes, and defaults list parameters", asy
   const page = { items: [], hasMore: false, page: 1, limit: 20 };
   const listDomains = mock(async () => page);
   const listProblems = mock(async () => ({ ...page, limit: 5 }));
-  const app = createCatalogueRoutes({ listDomains, listProblems });
+  const app = createCatalogueRoutes({ listDomains, listProblems }, async () => [
+    1, 0,
+  ]);
 
   expect(await (await app.request("/domains")).json()).toEqual(page);
   expect(listDomains).toHaveBeenCalledWith({ page: 1, limit: 20 });
@@ -20,4 +22,54 @@ test("public catalogue validates, normalizes, and defaults list parameters", asy
   expect(listProblems).toHaveBeenCalledWith({ domainId, page: 1, limit: 5 });
   expect((await app.request("/problems?domainId=invalid")).status).toBe(400);
   expect(listProblems).toHaveBeenCalledTimes(1);
+});
+
+test("both catalogue routes share a quota and reject requests before loading a list", async () => {
+  const list = mock(async () => ({
+    items: [],
+    hasMore: false,
+    page: 1,
+    limit: 20,
+  }));
+  const store = mock(async () => [0, 2501]);
+  const app = createCatalogueRoutes(
+    { listDomains: list, listProblems: list },
+    store,
+  );
+
+  for (const path of ["/domains", "/problems"]) {
+    const response = await app.request(path);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("3");
+  }
+  expect(store).toHaveBeenCalledWith(
+    expect.stringMatching(/^rate-limit:v1:catalogue-client:/),
+    60_000,
+    120,
+  );
+  expect(store.mock.calls[0]).toEqual(store.mock.calls[1]);
+  expect(list).not.toHaveBeenCalled();
+});
+
+test("Redis outages allow a bounded shared fallback budget", async () => {
+  const list = mock(async () => ({
+    items: [],
+    hasMore: false,
+    page: 1,
+    limit: 20,
+  }));
+  const app = createCatalogueRoutes(
+    { listDomains: list, listProblems: list },
+    async () => {
+      throw new Error("Redis unavailable");
+    },
+  );
+
+  for (let request = 0; request < 120; request++) {
+    expect(
+      (await app.request(request % 2 === 0 ? "/domains" : "/problems")).status,
+    ).toBe(200);
+  }
+  expect((await app.request("/problems")).status).toBe(429);
+  expect(list).toHaveBeenCalledTimes(120);
 });

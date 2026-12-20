@@ -67,11 +67,12 @@ type RateLimitOptions = {
   limit: number;
   windowMs: number;
   identify: (context: Context) => string | undefined;
+  fallback?: () => z.infer<typeof decisionSchema>;
 };
 
 /** @public Register after the route resolves a verified or trusted client identity. */
 export function rateLimit(options: RateLimitOptions, store = consume) {
-  const { namespace, limit, windowMs, identify } = options;
+  const { namespace, limit, windowMs, identify, fallback } = options;
   if (
     !/^[a-z0-9-]+$/.test(namespace) ||
     !Number.isSafeInteger(limit) ||
@@ -101,12 +102,15 @@ export function rateLimit(options: RateLimitOptions, store = consume) {
         await store(`rate-limit:v1:${namespace}:${digest}`, windowMs, limit),
       );
     } catch {
-      return apiError(
-        context,
-        503,
-        "RATE_LIMIT_UNAVAILABLE",
-        "Rate limiting is unavailable.",
-      );
+      if (!fallback) {
+        return apiError(
+          context,
+          503,
+          "RATE_LIMIT_UNAVAILABLE",
+          "Rate limiting is unavailable.",
+        );
+      }
+      [allowed, retryMs] = fallback();
     }
 
     if (!allowed) {

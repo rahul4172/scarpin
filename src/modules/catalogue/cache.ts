@@ -8,7 +8,7 @@ import { log } from "../../lib/logger";
 import { runRedisCommand } from "../../lib/redis";
 
 const stateKey = "catalogue:v1:{public}:state";
-const keyPrefix = "catalogue:v1:{public}:list:";
+const keyPrefix = "catalogue:v2:{public}:list:";
 // Reserve this application advisory lock for catalogue writers and fence recovery.
 const catalogueLock = sql`52703981, 5`;
 
@@ -154,8 +154,15 @@ export async function cachedList<T>(
   filters: readonly (string | number | null)[],
   schema: z.ZodType<T>,
   load: () => Promise<T>,
-  store = redisStore,
-  ttl = loadRuntimeEnv().CATALOGUE_CACHE_TTL_SECONDS,
+  {
+    store = redisStore,
+    ttl = loadRuntimeEnv().CATALOGUE_CACHE_TTL_SECONDS,
+    shouldStore,
+  }: {
+    store?: CacheStore;
+    ttl?: number;
+    shouldStore?: (value: T) => Promise<boolean>;
+  } = {},
 ) {
   const variant = createHash("sha256")
     .update(JSON.stringify(filters))
@@ -189,6 +196,9 @@ export async function cachedList<T>(
 
   traceCache(payload === null ? "miss" : "invalid");
   const value = await load();
+  if (shouldStore && !(await shouldStore(value).catch(() => false))) {
+    return value;
+  }
   await store
     .write(variant, generation, JSON.stringify(value), ttl)
     .catch(() => {

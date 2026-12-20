@@ -71,5 +71,18 @@ export async function listProblems({
         .offset((page - 1) * limit);
       return pageOf(rows, page, limit);
     },
+    {
+      async shouldStore(value) {
+        if (!domainId || value.items.length > 0) return true;
+
+        // An empty page is cacheable only for a published domain.
+        const [domain] = await getDatabase()
+          .db.select({ id: domains.id })
+          .from(domains)
+          .where(and(eq(domains.id, domainId), eq(domains.isPublished, true)))
+          .limit(1);
+        return domain !== undefined;
+      },
+    },
   );
 }
