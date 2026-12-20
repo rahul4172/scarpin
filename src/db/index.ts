@@ -1,5 +1,5 @@
 import { getSystemErrorMap } from "node:util";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { DatabaseError, Pool } from "pg";
 import { loadDatabaseEnv } from "../lib/env";
 import { log } from "../lib/logger";
@@ -10,8 +10,12 @@ const systemErrorCodes = new Set(
 );
 systemErrorCodes.add("ENOTFOUND");
 
-export function openDatabase() {
-  const { DATABASE_URL, DATABASE_POOL_MAX } = loadDatabaseEnv();
+type Database = NodePgDatabase<typeof schema>;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+export function openDatabase(
+  { DATABASE_URL, DATABASE_POOL_MAX } = loadDatabaseEnv(),
+) {
   const pool = new Pool({
     connectionString: DATABASE_URL,
     max: DATABASE_POOL_MAX,
@@ -28,8 +32,35 @@ export function openDatabase() {
     log("error", "database.pool_error", isSafeCode ? { code } : {});
   });
 
+  async function transactionWithSignal<T>(
+    signal: AbortSignal,
+    operation: (tx: Transaction) => Promise<T>,
+  ) {
+    signal.throwIfAborted();
+    const client = await pool.connect();
+    let discarded = false;
+    const discard = () => {
+      if (discarded) return;
+      discarded = true;
+      // Disconnect an active query and leave the server to roll back its transaction.
+      client.release(true);
+    };
+    signal.addEventListener("abort", discard, { once: true });
+    client.on("error", discard);
+
+    try {
+      signal.throwIfAborted();
+      return await drizzle(client, { schema }).transaction(operation);
+    } finally {
+      signal.removeEventListener("abort", discard);
+      client.removeListener("error", discard);
+      if (!discarded) client.release();
+    }
+  }
+
   return {
     db: drizzle(pool, { schema }),
+    transactionWithSignal,
     ping: async () => {
       const query = { text: "SELECT 1", query_timeout: 1000 };
       await pool.query(query);
