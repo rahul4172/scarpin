@@ -4,6 +4,7 @@ import { log } from "../../lib/logger";
 import { apiError } from "../../server/errors";
 import { type AuthEnv, requireSession } from "../../server/middleware/auth";
 import { requireOrigin } from "../../server/middleware/origin";
+import { rateLimit } from "../../server/middleware/rate-limit";
 import { requireRole } from "../../server/middleware/rbac";
 import { validate } from "../../server/middleware/validate";
 import { dispatchFileScan } from "./outbox";
@@ -27,6 +28,13 @@ submissionRoutes.use("*", async (context, next) => {
   await next();
 });
 submissionRoutes.use("*", requireSession, requireRole("PARTICIPANT"));
+
+const limitSubmissionMutations = rateLimit({
+  namespace: "submission-mutations",
+  limit: 20,
+  windowMs: 60_000,
+  identify: (context) => context.get("principal")?.userId,
+});
 
 const metadataBody = bodyLimit({
   maxSize: 64 * 1024,
@@ -60,6 +68,7 @@ submissionRoutes.post(
   metadataBody,
   validate("query", emptySubmissionQuery),
   validate("json", uploadInput),
+  limitSubmissionMutations,
   (context) =>
     respond(context, async () => ({
       body: await issueUpload(
@@ -76,6 +85,7 @@ submissionRoutes.post(
   metadataBody,
   validate("query", emptySubmissionQuery),
   validate("json", completeInput),
+  limitSubmissionMutations,
   (context) =>
     respond(context, async () => {
       const { submission, created } = await completeSubmission(
