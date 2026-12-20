@@ -95,24 +95,28 @@ export function rateLimit(options: RateLimitOptions, store = consume) {
     }
 
     const digest = createHash("sha256").update(identity).digest("hex");
-    let allowed: 0 | 1;
-    let retryMs: number;
+    let result: unknown;
     try {
-      [allowed, retryMs] = decisionSchema.parse(
-        await store(`rate-limit:v1:${namespace}:${digest}`, windowMs, limit),
+      result = await store(
+        `rate-limit:v1:${namespace}:${digest}`,
+        windowMs,
+        limit,
       );
     } catch {
-      if (!fallback) {
-        return apiError(
-          context,
-          503,
-          "RATE_LIMIT_UNAVAILABLE",
-          "Rate limiting is unavailable.",
-        );
-      }
-      [allowed, retryMs] = fallback();
+      result = fallback?.();
     }
 
+    const decision = decisionSchema.safeParse(result);
+    if (!decision.success) {
+      return apiError(
+        context,
+        503,
+        "RATE_LIMIT_UNAVAILABLE",
+        "Rate limiting is unavailable.",
+      );
+    }
+
+    const [allowed, retryMs] = decision.data;
     if (!allowed) {
       context.header(
         "Retry-After",

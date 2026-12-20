@@ -73,3 +73,23 @@ test("Redis outages allow a bounded shared fallback budget", async () => {
   expect((await app.request("/problems")).status).toBe(429);
   expect(list).toHaveBeenCalledTimes(120);
 });
+
+test("malformed rate-limit decisions fail closed before loading a list", async () => {
+  const list = mock(async () => ({
+    items: [],
+    hasMore: false,
+    page: 1,
+    limit: 20,
+  }));
+  const app = createCatalogueRoutes(
+    { listDomains: list, listProblems: list },
+    async () => [5, -10],
+  );
+
+  const response = await app.request("/problems");
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({
+    error: { code: "RATE_LIMIT_UNAVAILABLE" },
+  });
+  expect(list).not.toHaveBeenCalled();
+});
