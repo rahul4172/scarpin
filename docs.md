@@ -568,6 +568,8 @@ The upload API accepts PDF, PPT, and PPTX metadata with a matching filename exte
 
 Non-leaders receive `403 TEAM_LEADER_REQUIRED` when signing or completing. Completion checks the leader, selected problem, deadline, upload ownership, stored MIME, and exact byte count. The file remains pending until issue #7's scanner verifies the bytes and checksum. A rejected file still belongs to the team's existing submission. A subsequent replacement flow must preserve that same submission record.
 
+Signing and completion share a limit of 20 requests per minute per signed-in user. Excess requests receive `429` with `Retry-After`. The submission status endpoint stays available during a Redis outage. Mutations return `503` until the quota store recovers.
+
 1. On Ubuntu, use a disposable development checkout. Install `jq` if needed with `sudo apt-get install -y jq`. Once the feature branch is available on GitHub, prepare the checkout.
 
    ```bash
@@ -703,6 +705,7 @@ Non-leaders receive `403 TEAM_LEADER_REQUIRED` when signing or completing. Compl
    ExecStart=/ABSOLUTE/PATH/TO/bun src/workers/dispatch-file-scans.ts
    Restart=on-failure
    RestartSec=5
+   TimeoutStopSec=12s
 
    [Install]
    WantedBy=multi-user.target
@@ -719,6 +722,8 @@ Non-leaders receive `403 TEAM_LEADER_REQUIRED` when signing or completing. Compl
    Run `just cleanup-submission-uploads` regularly on the server. Each run deletes up to 50 unclaimed objects whose PUT URLs expired more than 24 hours ago. It checks that no submission file refers to the key. Increase the run frequency if expired intents accumulate. Reserve lifecycle rules for data you can expire independently since the `submissions/` prefix also contains committed artifacts.
 
    The outbox retries unresolved sends after 30 seconds. The same file is always published with the same job ID. The scanner must handle duplicate deliveries, including a send accepted by SQS before the dispatcher records success.
+
+   The dispatcher validates its runtime configuration before polling. On shutdown it cancels the queue request and disconnects any active dispatch transaction so unpublished work can be retried. A 10-second shutdown deadline bounds the process exit if a dependency stalls.
 
    To finish the disposable smoke test, exit the third shell, stop the dispatcher and app with Ctrl+C, then run `just docker-down`.
 

@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   HeadObjectCommand,
   S3Client,
@@ -8,7 +9,7 @@ import {
 import { SendMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
 import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { getDatabase } from "../../db";
+import { getDatabase, openDatabase } from "../../db";
 import {
   domains,
   fileScanOutbox,
@@ -336,6 +337,29 @@ test.skipIf(process.env.SCARPIN_SUBMISSIONS_TEST_DB !== "1")(
         403,
         "TEAM_MEMBERSHIP_REQUIRED",
       );
+
+      // Both mutations use one budget per authenticated user. The member has a
+      // separate budget even though both users share the same ingress address.
+      for (let request = 0; request < 20; request++) {
+        await expectError(
+          await call("upload-url", outsider.cookie, metadata),
+          403,
+          "TEAM_LEADER_REQUIRED",
+        );
+      }
+      const limited = await call("upload-url", outsider.cookie, metadata);
+      expect(limited.headers.get("Retry-After")).toMatch(/^\d+$/);
+      await expectError(limited, 429, "RATE_LIMIT_EXCEEDED");
+      await expectError(
+        await complete(outsider.cookie, winningKey),
+        429,
+        "RATE_LIMIT_EXCEEDED",
+      );
+      await expectError(
+        await complete(member.cookie, winningKey),
+        403,
+        "TEAM_LEADER_REQUIRED",
+      );
     } finally {
       clock.mockRestore();
       storage.mockRestore();
@@ -374,4 +398,56 @@ test.skipIf(process.env.SCARPIN_SUBMISSIONS_TEST_DB !== "1")(
     }
   },
   30_000,
+);
+
+test.skipIf(process.env.SCARPIN_SUBMISSIONS_TEST_DB !== "1")(
+  "stopping the dispatcher interrupts a PostgreSQL query waiting on a lock",
+  async () => {
+    const database = openDatabase();
+    const locker = openDatabase();
+    const acquired = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const stop = new AbortController();
+    const holdingLock = locker.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`lock table file_scan_outbox in access exclusive mode`,
+      );
+      acquired.resolve();
+      await release.promise;
+    });
+
+    try {
+      await Promise.race([acquired.promise, holdingLock]);
+      const work = dispatchFileScan(undefined, {
+        database,
+        signal: stop.signal,
+      }).then(
+        () => "completed",
+        () => "interrupted",
+      );
+
+      let blocked = false;
+      for (let check = 0; check < 100 && !blocked; check++) {
+        const result = await locker.db.execute<{ blocked: boolean }>(sql`
+          select exists (
+            select 1 from pg_stat_activity
+              where pid <> pg_backend_pid() and wait_event_type = 'Lock'
+                and query like 'select % from "file_scan_outbox"%'
+          ) as blocked
+        `);
+        blocked = result.rows[0].blocked;
+        if (!blocked) await delay(20);
+      }
+      expect(blocked).toBe(true);
+      stop.abort();
+      expect(
+        await Promise.race([work, delay(2000, "timed out", { ref: false })]),
+      ).toBe("interrupted");
+    } finally {
+      stop.abort();
+      release.resolve();
+      await Promise.all([holdingLock, database.close(), locker.close()]);
+    }
+  },
+  10_000,
 );

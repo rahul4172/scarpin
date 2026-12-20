@@ -18,6 +18,24 @@ test("the submission API requires a session before accepting metadata", async ()
   }
 });
 
+test("the dispatcher exits at startup when the scan queue URL is invalid", async () => {
+  const worker = Bun.spawn(
+    [process.execPath, "src/workers/dispatch-file-scans.ts"],
+    {
+      env: { ...process.env, SQS_FILE_SCAN_QUEUE_URL: "invalid" },
+      stderr: "pipe",
+      stdout: "ignore",
+      signal: AbortSignal.timeout(4000),
+    },
+  );
+  const [exitCode, error] = await Promise.all([
+    worker.exited,
+    new Response(worker.stderr).text(),
+  ]);
+  expect(exitCode).toBe(1);
+  expect(error).toContain("SQS_FILE_SCAN_QUEUE_URL");
+});
+
 test("validates extension, MIME, checksum and the 10 MiB ceiling", () => {
   const metadata = {
     teamId: crypto.randomUUID(),
