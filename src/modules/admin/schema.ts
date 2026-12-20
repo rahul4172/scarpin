@@ -35,3 +35,5 @@ export const updateProblemInput = createProblemInput
     (data) => Object.keys(data).length > 0,
     "Supply at least one field to update.",
   );
+
+export const publicationInput = z.strictObject({ isPublished: z.boolean() });

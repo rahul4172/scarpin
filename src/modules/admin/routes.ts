@@ -15,6 +15,7 @@ import {
   createDomainInput,
   createProblemInput,
   emptyAdminQuery,
+  publicationInput,
   updateDomainInput,
   updateProblemInput,
 } from "./schema";
@@ -22,6 +23,8 @@ import {
   CatalogueMutationError,
   createDomain,
   createProblem,
+  setDomainPublication,
+  setProblemPublication,
   updateDomain,
   updateProblem,
 } from "./service";
@@ -110,6 +113,35 @@ adminRoutes.patch(
         actor,
         context.req.valid("param").id,
         context.req.valid("json"),
+      ),
+    ),
+);
+
+adminRoutes.patch(
+  "/domains/:id/publication",
+  validate("param", catalogueId),
+  validate("query", emptyAdminQuery),
+  validate("json", publicationInput),
+  (context) =>
+    reply(context, 200, (actor) =>
+      setDomainPublication(
+        actor,
+        context.req.valid("param").id,
+        context.req.valid("json").isPublished,
+      ),
+    ),
+);
+adminRoutes.patch(
+  "/problems/:id/publication",
+  validate("param", catalogueId),
+  validate("query", emptyAdminQuery),
+  validate("json", publicationInput),
+  (context) =>
+    reply(context, 200, (actor) =>
+      setProblemPublication(
+        actor,
+        context.req.valid("param").id,
+        context.req.valid("json").isPublished,
       ),
     ),
 );

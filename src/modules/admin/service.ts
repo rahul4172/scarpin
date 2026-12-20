@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { DatabaseError } from "pg";
 import type { z } from "zod";
 import { domains, problemStatements } from "../../db/schema";
@@ -159,5 +159,74 @@ export function updateProblem(
       },
     );
     return problem;
+  });
+}
+
+export function setDomainPublication(
+  actor: AdminActor,
+  id: string,
+  isPublished: boolean,
+) {
+  return write(async (tx) => {
+    const [changed] = await tx
+      .update(domains)
+      .set({ isPublished })
+      .where(and(eq(domains.id, id), ne(domains.isPublished, isPublished)))
+      .returning(domainFields);
+
+    if (!changed) {
+      const [domain] = await tx
+        .select(domainFields)
+        .from(domains)
+        .where(eq(domains.id, id));
+      return existing(domain, "DOMAIN_NOT_FOUND");
+    }
+
+    await auditCatalogue(
+      tx,
+      actor,
+      isPublished ? "catalogue.publish" : "catalogue.unpublish",
+      "domain",
+      id,
+      { isPublished },
+    );
+    return changed;
+  });
+}
+
+export function setProblemPublication(
+  actor: AdminActor,
+  id: string,
+  isPublished: boolean,
+) {
+  return write(async (tx) => {
+    const [changed] = await tx
+      .update(problemStatements)
+      .set({ isPublished })
+      .where(
+        and(
+          eq(problemStatements.id, id),
+          ne(problemStatements.isPublished, isPublished),
+        ),
+      )
+      .returning(problemFields);
+
+    if (!changed) {
+      const [problem] = await tx
+        .select(problemFields)
+        .from(problemStatements)
+        .where(eq(problemStatements.id, id));
+      return existing(problem, "PROBLEM_NOT_FOUND");
+    }
+
+    await auditCatalogue(
+      tx,
+      actor,
+      isPublished ? "catalogue.publish" : "catalogue.unpublish",
+      "problem_statement",
+      id,
+      { isPublished },
+    );
+    return changed;
   });
 }
