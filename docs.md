@@ -259,6 +259,10 @@ The ten core tables and their relationships follow the [core data model](docs/ar
 
 The enum labels are initial schema choices where the diagrams leave them open. Evaluation scores use PostgreSQL `decimal` with unconstrained precision and scale until scoring policy is defined. The file table checks that stored sizes are between 1 and 10,485,760 bytes. Team capacity is enforced by the team service's parent-row lock protocol when membership writes are implemented. The migration adds a PostgreSQL trigger to reject updates, deletes, and truncation of audit records. Audit metadata defaults to an empty object. The audit actor references `users.id`, and the audited entity ID is polymorphic.
 
+### Catalogue indexes
+
+The catalogue adds B-tree indexes on `domains (is_published, created_at, id)` and on `problem_statements` for both `(is_published, created_at, id)` and `(domain_id, is_published, created_at, id)`. These indexes extend the core data model to support the public list ordering after the equality filters. Apply them with `just db-migrate` before deploying the catalogue code. The index builds permit reads and block writes to their tables until the migration commits.
+
 ### Better Auth persistence
 
 `users.id` is the shared UUID identity and `full_name` maps to Better Auth's name field. The issue #3 migration adds `users.image` for Better Auth's optional profile field and adds three tables:
@@ -403,6 +407,147 @@ Team creation commits the new team and its leader membership together. Both memb
    ```
 
    Exit the second shell to remove its cookie files. Stop the app with Ctrl+C and run `just docker-down` from the checkout. The manual smoke fixtures stay in the disposable database volume.
+
+### Test issue #5 on Ubuntu
+
+`GET /api/domains` and `GET /api/problems` return `{ items, page, limit, hasMore }` for published records. Use `page` and `limit` to paginate (defaults `1` and `20`, maximum page `10000` and maximum limit `100`). Only `/api/problems` accepts an optional `domainId` UUID. A problem is visible only while both it and its domain are published.
+
+Active administrators can create drafts with `POST /api/admin/domains` and `POST /api/admin/problems`, and edit them with `PATCH /api/admin/domains/:id` and `PATCH /api/admin/problems/:id`. Append `/publication` to either PATCH path and send `{"isPublished":true}` to publish or `{"isPublished":false}` to unpublish. Each state change and its audit row commit together. Repeating a publication request that already matches the stored state creates no additional audit row.
+
+Redis caches published list pages for `CATALOGUE_CACHE_TTL_SECONDS` (default `300`). An empty page for a published domain can be cached. A filter for an unknown or unpublished domain returns an empty page without adding a cache entry. Admin writes invalidate every list and filter at commit. A write fence blocks older cache fills and makes public reads use PostgreSQL while a change is in progress. If Redis is unavailable before an admin write, the endpoint returns `503 CATALOGUE_CACHE_UNAVAILABLE` before changing the catalogue. If a change commits and Redis cannot finalize invalidation, public reads use PostgreSQL until cache recovery can safely resume. Start the cache empty after restoring a PostgreSQL backup or switching to a different database.
+
+Both public endpoints share a limit of 120 requests per minute per trusted client IP. Requests without a trusted IP share one quota. During a Redis outage, each app process uses a shared 120-request fallback budget per minute before returning `429` with `Retry-After`.
+
+1. Use a disposable Compose stack on the Ubuntu server. Once the issue branch is available on GitHub, prepare the checkout. Install `jq` if needed with `sudo apt-get install -y jq`.
+
+   ```bash
+   git fetch origin
+   git switch feat/5-catalogue-creation
+   umask 077
+   just setup
+   chmod 600 .env
+   openssl rand -hex 32
+   ```
+
+   Put the generated value in `BETTER_AUTH_SECRET` in `.env`. For this test, use `http://localhost:3000` for `APP_URL`, `NEXT_PUBLIC_APP_URL`, and `BETTER_AUTH_URL`, and set `AUTH_TRUST_PROXY=false`. Keep the Compose database and Redis URLs from `.env.example` and use `CATALOGUE_CACHE_TTL_SECONDS=300`.
+
+   ```bash
+   docker compose --env-file .env config --quiet
+   just docker-up
+   just db-migrate
+   just ci
+   bun run dev --hostname 127.0.0.1 --port 3000
+   ```
+
+2. Open a second Bash shell in the same checkout. Create a test account and confirm it receives `403` on an admin endpoint. Promote only this fixture in the disposable database, then sign in again.
+
+   ```bash
+   set -euo pipefail
+   umask 077
+   base=http://localhost:3000
+   fixture="$(date +%s)-$$"
+   cookie=$(mktemp)
+   trap 'rm -f "$cookie"' EXIT
+   password=$(openssl rand -hex 24)
+   email="catalogue-$fixture@example.com"
+
+   auth() {
+     curl -fsS -b "$cookie" -c "$cookie" -H "Origin: $base" \
+       -H 'Content-Type: application/json' --data "$2" "$base/api/auth/$1"
+   }
+   admin() {
+     curl -fsS -b "$cookie" -H "Origin: $base" \
+       -H 'Content-Type: application/json' -X "$1" \
+       --data "$3" "$base/api/admin/$2"
+   }
+
+   curl -fsS "$base/api/health"
+   admin_id=$(auth sign-up "$(jq -n --arg email "$email" --arg password "$password" \
+     '{fullName:"Catalogue Smoke",$email,$password}')" | jq -er '.user.id')
+   test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$cookie" \
+     -H "Origin: $base" -H 'Content-Type: application/json' --data '{}' \
+     "$base/api/admin/domains")" = 403
+
+   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 \
+     -U innofusion -d innofusion -v actor="$admin_id" <<'SQL'
+   UPDATE users SET global_role = 'ADMIN' WHERE id = :'actor'::uuid;
+   SQL
+
+   auth sign-in "$(jq -n --arg email "$email" --arg password "$password" \
+     '{$email,$password}')" > /dev/null
+   unset password
+   ```
+
+3. Create a domain and problem, warm both public list variants, and check visibility, edits, and unpublishing.
+
+   ```bash
+   domain_id=$(admin POST domains "$(jq -n --arg slug "catalogue-$fixture" \
+     '{name:"Catalogue Smoke",$slug,description:"A smoke test domain"}')" | jq -er '.item.id')
+   problem_id=$(admin POST problems "$(jq -n --arg domainId "$domain_id" --arg referenceCode "SMOKE-$fixture" \
+     '{$domainId,title:"Draft smoke problem",description:"A smoke test problem",$referenceCode}')" | jq -er '.item.id')
+   domains="$base/api/domains?page=1&limit=100"
+   problems="$base/api/problems?page=1&limit=100"
+   filtered="$problems&domainId=$domain_id"
+
+   curl -fsS "$domains" | jq -e --arg id "$domain_id" 'all(.items[]; .id != $id)'
+   curl -fsS "$problems" > /dev/null
+   curl -fsS "$filtered" | jq -e '.items == []'
+   admin PATCH "problems/$problem_id/publication" '{"isPublished":true}' > /dev/null
+   curl -fsS "$filtered" | jq -e '.items == []'
+   admin PATCH "domains/$domain_id/publication" '{"isPublished":true}' > /dev/null
+   curl -fsS "$domains" | jq -e --arg id "$domain_id" 'any(.items[]; .id == $id)'
+   curl -fsS "$problems" | jq -e --arg id "$problem_id" 'any(.items[]; .id == $id)'
+   curl -fsS "$filtered" | jq -e --arg id "$problem_id" 'any(.items[]; .id == $id)'
+   admin PATCH "problems/$problem_id" '{"title":"Edited smoke problem"}' > /dev/null
+   curl -fsS "$problems" | jq -e --arg id "$problem_id" \
+     'any(.items[]; .id == $id and .title == "Edited smoke problem")'
+   curl -fsS "$filtered" | jq -e --arg id "$problem_id" \
+     'any(.items[]; .id == $id and .title == "Edited smoke problem")'
+   admin PATCH "domains/$domain_id/publication" '{"isPublished":false}' > /dev/null
+   curl -fsS "$domains" | jq -e --arg id "$domain_id" 'all(.items[]; .id != $id)'
+   curl -fsS "$problems" | jq -e --arg id "$problem_id" 'all(.items[]; .id != $id)'
+   curl -fsS "$filtered" | jq -e '.items == []'
+   ```
+
+4. Verify an unknown filter creates no Redis key. Check the unfiltered list's TTL, then confirm it works during a PostgreSQL stop. Run service-stop commands only on the disposable stack.
+
+   ```bash
+   unknown_id=$(cat /proc/sys/kernel/random/uuid)
+   curl -fsS "$problems&domainId=$unknown_id" | jq -e '.items == []'
+   unknown_digest=$(printf '["problems","%s",1,100]' "$unknown_id" | sha256sum | cut -d ' ' -f 1)
+   test "$(docker compose exec -T redis redis-cli TTL "catalogue:v2:{public}:list:$unknown_digest")" = -2
+
+   curl -fsS "$problems" > /dev/null
+   digest=$(printf '%s' '["problems",null,1,100]' | sha256sum | cut -d ' ' -f 1)
+   docker compose exec -T redis redis-cli TTL "catalogue:v2:{public}:list:$digest"
+   docker compose stop postgres
+   curl -fsS "$problems" | jq -e --arg id "$problem_id" 'all(.items[]; .id != $id)'
+   docker compose up -d --wait postgres
+   ```
+
+   Expect a positive TTL no higher than `300` and a successful cached response during the stop. If the key expires during the stop, restart PostgreSQL, warm the same URL, and repeat.
+
+5. Check PostgreSQL fallback and write behavior with Redis stopped, then inspect the audit trail.
+
+   ```bash
+   docker compose stop redis
+   curl -fsS "$filtered" | jq -e '.items == []'
+   test "$(curl -sS -o /dev/null -w '%{http_code}' -b "$cookie" \
+     -H "Origin: $base" -H 'Content-Type: application/json' -X PATCH \
+     --data '{"isPublished":true}' "$base/api/admin/domains/$domain_id/publication")" = 503
+   docker compose up -d --wait redis
+   curl -fsS "$filtered" | jq -e '.items == []'
+
+   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 \
+     -U innofusion -d innofusion -v actor="$admin_id" <<'SQL'
+   SELECT action, entity_type, entity_id, ip_address, metadata
+   FROM audit_logs
+   WHERE actor_user_id = :'actor'::uuid AND action LIKE 'catalogue.%'
+   ORDER BY created_at, id;
+   SQL
+   ```
+
+   Expect two creates, two publishes, one update, and one unpublish. The `503` produces no row. When finished, exit the second shell to remove its cookie file, press Ctrl+C in the app shell, and run `just docker-down`.
 
 ### Serve the Ubuntu deployment over HTTPS
 

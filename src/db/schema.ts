@@ -133,30 +133,56 @@ export const authVerifications = pgTable(
   (table) => [index("auth_verifications_identifier_idx").on(table.identifier)],
 );
 
-export const domains = pgTable("domains", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: varchar("name").notNull(),
-  slug: varchar("slug").notNull().unique(),
-  description: text("description").notNull(),
-  isPublished: boolean("is_published").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const domains = pgTable(
+  "domains",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name").notNull(),
+    slug: varchar("slug").notNull().unique(),
+    description: text("description").notNull(),
+    isPublished: boolean("is_published").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("domains_publication_order_idx").on(
+      table.isPublished,
+      table.createdAt,
+      table.id,
+    ),
+  ],
+);
 
-export const problemStatements = pgTable("problem_statements", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  domainId: uuid("domain_id")
-    .notNull()
-    .references(() => domains.id),
-  title: varchar("title").notNull(),
-  description: text("description").notNull(),
-  referenceCode: varchar("reference_code").notNull(),
-  isPublished: boolean("is_published").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const problemStatements = pgTable(
+  "problem_statements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    domainId: uuid("domain_id")
+      .notNull()
+      .references(() => domains.id),
+    title: varchar("title").notNull(),
+    description: text("description").notNull(),
+    referenceCode: varchar("reference_code").notNull(),
+    isPublished: boolean("is_published").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("problem_statements_publication_order_idx").on(
+      table.isPublished,
+      table.createdAt,
+      table.id,
+    ),
+    index("problem_statements_domain_publication_order_idx").on(
+      table.domainId,
+      table.isPublished,
+      table.createdAt,
+      table.id,
+    ),
+  ],
+);
 
 export const teams = pgTable("teams", {
   id: uuid("id").primaryKey().defaultRandom(),
