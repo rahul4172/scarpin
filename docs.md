@@ -263,6 +263,10 @@ The enum labels are initial schema choices where the diagrams leave them open. E
 
 The catalogue adds B-tree indexes on `domains (is_published, created_at, id)` and on `problem_statements` for both `(is_published, created_at, id)` and `(domain_id, is_published, created_at, id)`. These indexes extend the core data model to support the public list ordering after the equality filters. Apply them with `just db-migrate` before deploying the catalogue code. The index builds permit reads and block writes to their tables until the migration commits.
 
+### Submission upload state
+
+`submission_uploads` extends the core schema with short-lived upload intents. Each server-generated object key is bound to a team, its leader, the selected problem, and the declared file metadata. Completion marks the intent as consumed in the same transaction as the submission, its file, and the file-scan outbox row. New file rows also record the storage ETag for conditional reads by the scanner. The outbox is keyed by file ID so a retry always publishes the same logical job.
+
 ### Better Auth persistence
 
 `users.id` is the shared UUID identity and `full_name` maps to Better Auth's name field. The issue #3 migration adds `users.image` for Better Auth's optional profile field and adds three tables:
