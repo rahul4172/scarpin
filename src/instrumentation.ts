@@ -1,7 +1,14 @@
 import type { Instrumentation } from "next";
 
 export async function register() {
+  // Local UI previews can start without the API/provider credentials. This is
+  // never honored in production, where runtime configuration stays required.
+  const uiOnly =
+    process.env.NODE_ENV !== "production" &&
+    process.env.SCARPIN_UI_ONLY === "1";
+
   if (
+    !uiOnly &&
     process.env.NEXT_RUNTIME === "nodejs" &&
     process.env.NEXT_PHASE !== "phase-production-build"
   ) {

@@ -9,6 +9,10 @@ setup:
 
 dev: dev-web
 
+# Frontend only: skips server runtime env validation so the UI runs without API keys.
+dev-ui:
+    SCARPIN_UI_ONLY=1 bun run dev
+
 dev-web:
     bun run dev
 
