@@ -248,6 +248,7 @@ export const submissionFiles = pgTable(
       .notNull()
       .references(() => submissions.id),
     objectKey: varchar("object_key").notNull().unique(),
+    objectEtag: varchar("object_etag"),
     originalFilename: varchar("original_filename").notNull(),
     mimeType: varchar("mime_type").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "bigint" }).notNull(),
@@ -262,6 +263,57 @@ export const submissionFiles = pgTable(
       "submission_files_size_bytes_check",
       sql`${table.sizeBytes} between 1 and 10485760`,
     ),
+  ],
+);
+
+export const submissionUploads = pgTable(
+  "submission_uploads",
+  {
+    objectKey: varchar("object_key").primaryKey(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id),
+    leaderUserId: uuid("leader_user_id")
+      .notNull()
+      .references(() => users.id),
+    problemStatementId: uuid("problem_statement_id")
+      .notNull()
+      .references(() => problemStatements.id),
+    originalFilename: varchar("original_filename").notNull(),
+    mimeType: varchar("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    checksumSha256: varchar("checksum_sha256").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("submission_uploads_unclaimed_expiry_idx")
+      .on(table.expiresAt)
+      .where(sql`${table.consumedAt} is null`),
+    check(
+      "submission_uploads_size_bytes_check",
+      sql`${table.sizeBytes} between 1 and 10485760`,
+    ),
+  ],
+);
+
+export const fileScanOutbox = pgTable(
+  "file_scan_outbox",
+  {
+    fileId: uuid("file_id")
+      .primaryKey()
+      .references(() => submissionFiles.id),
+    correlationId: varchar("correlation_id").notNull(),
+    traceparent: varchar("traceparent"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("file_scan_outbox_pending_idx")
+      .on(table.nextAttemptAt, table.fileId)
+      .where(sql`${table.publishedAt} is null`),
   ],
 );
 

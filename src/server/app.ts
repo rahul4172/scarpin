@@ -4,6 +4,7 @@ import { reportException } from "../lib/sentry";
 import { adminRoutes } from "../modules/admin/routes";
 import { authRoutes } from "../modules/auth/routes";
 import { createCatalogueRoutes } from "../modules/catalogue/routes";
+import { submissionRoutes } from "../modules/submissions/routes";
 import { teamRoutes } from "../modules/teams/routes";
 import { apiError } from "./errors";
 import { healthChecks, probe } from "./health";
@@ -50,6 +51,7 @@ export function createApp(checks = healthChecks) {
   return app
     .route("/auth", authRoutes)
     .route("/teams", teamRoutes)
+    .route("/submissions", submissionRoutes)
     .route("/", createCatalogueRoutes())
     .route("/admin", adminRoutes);
 }
