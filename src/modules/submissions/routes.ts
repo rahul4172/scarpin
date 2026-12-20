@@ -1,10 +1,12 @@
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { log } from "../../lib/logger";
 import { apiError } from "../../server/errors";
 import { type AuthEnv, requireSession } from "../../server/middleware/auth";
 import { requireOrigin } from "../../server/middleware/origin";
 import { requireRole } from "../../server/middleware/rbac";
 import { validate } from "../../server/middleware/validate";
+import { dispatchFileScan } from "./outbox";
 import {
   completeInput,
   emptySubmissionQuery,
@@ -81,6 +83,12 @@ submissionRoutes.post(
         context.req.valid("json"),
         context.var.requestId,
       );
+      await dispatchFileScan(submission.fileId).catch(() => {
+        log("error", "submissions.scan_dispatch_unavailable", {
+          fileId: submission.fileId,
+          correlationId: context.var.requestId,
+        });
+      });
       return { body: submission, status: created ? 202 : 200 };
     }),
 );

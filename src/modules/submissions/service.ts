@@ -19,6 +19,7 @@ import {
   lockParticipant,
   type TeamTransaction,
 } from "../teams/repository";
+import { fileScanJob } from "./scan-job";
 import type { completeInput, uploadInput } from "./schema";
 import { inspectUpload, signUpload } from "./storage";
 
@@ -315,13 +316,14 @@ export async function completeSubmission(
       .where(eq(submissionUploads.objectKey, intent.objectKey));
     const carrier: Record<string, string> = {};
     propagation.inject(otelContext.active(), carrier);
-    await tx
-      .insert(fileScanOutbox)
-      .values({
-        fileId: file.fileId,
-        correlationId,
-        traceparent: carrier.traceparent,
-      });
+    const traceparent = fileScanJob.shape.traceparent.safeParse(
+      carrier.traceparent,
+    );
+    await tx.insert(fileScanOutbox).values({
+      fileId: file.fileId,
+      correlationId,
+      traceparent: traceparent.success ? traceparent.data : undefined,
+    });
     return { submission: { ...submission, ...file }, created: true };
   });
 }

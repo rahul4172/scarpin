@@ -72,6 +72,12 @@ worker-upload:
 worker-email:
     bun src/workers/email-worker.ts
 
+worker-file-scan-dispatch:
+    bun src/workers/dispatch-file-scans.ts
+
+cleanup-submission-uploads:
+    bun src/workers/cleanup-submission-uploads.ts
+
 docker-up:
     docker compose up -d --wait
     docker compose run --rm --no-deps minio-init
