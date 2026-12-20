@@ -18,12 +18,7 @@ const config: KnipConfig = {
     .filter((file) => statSync(file).size === 0)
     .map((file) => file.replaceAll("\\", "/")),
   // Dependencies reserved for the backend scaffold. Remove each exception when it is wired up.
-  ignoreDependencies: [
-    "@aws-sdk/client-s3",
-    "@aws-sdk/client-sqs",
-    "@aws-sdk/s3-request-presigner",
-    "@sentry/nextjs",
-  ],
+  ignoreDependencies: ["@aws-sdk/client-sqs", "@sentry/nextjs"],
   includeEntryExports: true,
   next: true,
   // The schema and config are explicit entries. Loading the config requires a database URL.
