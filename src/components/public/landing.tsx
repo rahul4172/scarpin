@@ -21,10 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  animateTimelineCheckpointReveal,
-  initLandingAnime,
-} from "@/lib/landingAnime";
+import { initLandingAnime } from "@/lib/landingAnime";
 import {
   adaptDuration,
   isLowEndDevice,
@@ -487,6 +484,7 @@ function Hero({ lowEnd }: { lowEnd: boolean }) {
           aria-hidden="true"
           style={{ opacity: valleyScrimOpacity }}
         />
+        <div className="hero-embers" aria-hidden="true" />
 
         <div className="hero-content">
           <motion.div
@@ -1528,35 +1526,17 @@ function TimelineMilestone({
   index,
   isRevealed,
   isActive,
-  lowEnd,
   itemRef,
 }: {
   step: Milestone;
   index: number;
   isRevealed: boolean;
   isActive: boolean;
-  lowEnd: boolean;
   itemRef: (node: HTMLLIElement | null) => void;
 }) {
-  const localRef = useRef<HTMLLIElement | null>(null);
-  const revealedOnceRef = useRef(false);
-
-  useEffect(() => {
-    const el = localRef.current;
-    if (!el || !isRevealed || revealedOnceRef.current) return;
-    revealedOnceRef.current = true;
-    const tl = animateTimelineCheckpointReveal(el, lowEnd);
-    return () => {
-      tl?.pause();
-    };
-  }, [isRevealed, lowEnd]);
-
   return (
     <li
-      ref={(node) => {
-        localRef.current = node;
-        itemRef(node);
-      }}
+      ref={itemRef}
       className={`timeline-item timeline-item--${step.side} ${isRevealed ? "timeline-item--revealed" : ""} ${isActive ? "timeline-item--active" : ""}`}
     >
       <div className="timeline-card">
@@ -1592,7 +1572,7 @@ function TimelineMilestone({
   );
 }
 
-function Timeline({ lowEnd }: { lowEnd: boolean }) {
+function Timeline() {
   const journeyRef = useRef<HTMLDivElement>(null);
   const pathRef = useRef<SVGPathElement>(null);
   const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
@@ -1608,7 +1588,7 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
 
   const { scrollYProgress } = useScroll({
     target: journeyRef,
-    offset: ["start 72%", "end 68%"],
+    offset: ["start 75%", "end 35%"],
   });
 
   const particleX = useMotionValue(
@@ -1688,7 +1668,7 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
 
     let reached = -1;
     checkpointLengthsRef.current.forEach((len, idx) => {
-      if (curLen >= len - 14) reached = idx;
+      if (curLen >= len - 60) reached = idx;
     });
     setActiveIndex(reached);
     if (reached >= 0) {
@@ -1712,7 +1692,7 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
 
     let reached = -1;
     checkpointLengthsRef.current.forEach((len, idx) => {
-      if (curLen >= len - 14) reached = idx;
+      if (curLen >= len - 60) reached = idx;
     });
     setActiveIndex(reached);
     if (reached >= 0) {
@@ -1771,9 +1751,9 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
           <motion.path
             ref={pathRef}
             d={geometry.pathD}
-            stroke="#C2A16E"
-            strokeOpacity="0.9"
-            strokeWidth="1.65"
+            stroke="#E6C382"
+            strokeOpacity="0.96"
+            strokeWidth="1.95"
             strokeLinecap="round"
             strokeDasharray={trailTotal}
             style={{ strokeDashoffset: trailOffset }}
@@ -1785,20 +1765,31 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
             const isCurrent = index === activeIndex;
             return (
               <g key={milestones[index]?.label ?? index}>
+                {isCurrent ? (
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={18}
+                    fill="none"
+                    stroke="#E6C382"
+                    strokeOpacity={0.35}
+                    strokeWidth={1.15}
+                  />
+                ) : null}
                 <circle
                   cx={pt.x}
                   cy={pt.y}
                   r={isCurrent ? 14 : isReached ? 10.5 : 8}
                   fill="#090616"
-                  stroke={isReached || isRevealed ? "#C2A16E" : "#8F7FA7"}
-                  strokeOpacity={isCurrent ? 0.95 : isReached ? 0.72 : 0.4}
-                  strokeWidth={isCurrent ? 1.5 : 1}
+                  stroke={isReached || isRevealed ? "#E6C382" : "#8F7FA7"}
+                  strokeOpacity={isCurrent ? 0.98 : isReached ? 0.78 : 0.4}
+                  strokeWidth={isCurrent ? 1.65 : 1}
                 />
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={isCurrent ? 4.5 : isReached ? 3.5 : 2.8}
-                  fill={isReached || isRevealed ? "#E2C38E" : "#A397B9"}
+                  r={isCurrent ? 4.8 : isReached ? 3.5 : 2.8}
+                  fill={isReached || isRevealed ? "#F6DC9F" : "#A397B9"}
                   fillOpacity={isReached || isRevealed ? 1 : 0.55}
                 />
               </g>
@@ -1836,7 +1827,6 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
               index={index}
               isRevealed={index <= maxRevealedIndex}
               isActive={index === activeIndex}
-              lowEnd={lowEnd}
               itemRef={(node) => {
                 itemRefs.current[index] = node;
               }}
@@ -1855,8 +1845,7 @@ function Timeline({ lowEnd }: { lowEnd: boolean }) {
 
 function Rewards({ lowEnd }: { lowEnd: boolean }) {
   const [revealed, setRevealed] = useState<string | null>(null);
-  const { fastDuration, slowDuration: normalDuration } =
-    useAdaptedDurations(lowEnd);
+  const { fastDuration } = useAdaptedDurations(lowEnd);
 
   return (
     <section id="prizes" className="rewards" aria-labelledby="prizes-title">
@@ -1927,15 +1916,15 @@ function Rewards({ lowEnd }: { lowEnd: boolean }) {
                       </motion.span>
                     )}
                   </AnimatePresence>
-                  <AnimatePresence mode="wait">
+                  <AnimatePresence initial={false}>
                     <motion.span
                       key={open ? "open" : "closed"}
                       className="reward-chest-img"
-                      initial={{ opacity: 0.4, scale: 0.96 }}
+                      initial={{ opacity: 0, scale: open ? 0.94 : 0.98 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0.4, scale: 0.96 }}
+                      exit={{ opacity: 0, scale: 1.03 }}
                       transition={{
-                        duration: normalDuration,
+                        duration: Math.max(0.22, fastDuration),
                         ease: motionTokens.easing.smooth,
                       }}
                     >
@@ -2372,30 +2361,66 @@ function SponsorsAndRegistration({ lowEnd }: { lowEnd: boolean }) {
   const { fastDuration } = useAdaptedDurations(lowEnd);
 
   return (
-    <section className="sponsors-band" aria-label="Sponsors and Registration">
+    <section
+      id="sponsors"
+      className="sponsors-band"
+      aria-label="Sponsors and Registration"
+    >
       <div className="sponsors-grid">
-        <div id="sponsors" className="sponsors-panel">
+        <div className="sponsors-panel">
           <p className="eyebrow">Allied Guilds</p>
           <h2>Sponsors</h2>
-          <p>Sponsor announcements are coming soon.</p>
+          <p>
+            Sponsor announcements are coming soon. Organisations supporting
+            student innovation in software and hardware are welcome to connect
+            with the organising council.
+          </p>
+          <a className="sponsors-partner-link" href="#team">
+            Partner inquiries <Arrow />
+          </a>
         </div>
 
         <div id="registration" className="registration-card">
           <p className="eyebrow">InnoFusion 4.0 · UEM Kolkata</p>
           <h2>Registration</h2>
-          <p>Registration dates are yet to be announced.</p>
-          <motion.a
-            className="button button--quiet"
-            href="#tracks"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            transition={{
-              duration: fastDuration,
-              ease: motionTokens.easing.sharp,
-            }}
-          >
-            Explore the tracks <Arrow />
-          </motion.a>
+          <p>
+            Registration dates are yet to be announced. Assemble your squad of
+            up to four builders and choose your discipline ahead of the portal
+            opening.
+          </p>
+          <div className="registration-highlights">
+            <span className="registration-pill">30 Hours Non-Stop</span>
+            <span className="registration-pill">Software + Hardware</span>
+            <span className="registration-pill">
+              1–4 Builders · UEM Kolkata
+            </span>
+          </div>
+          <div className="registration-actions">
+            <motion.a
+              className="button button--gold"
+              href="#tracks"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{
+                duration: fastDuration,
+                ease: motionTokens.easing.sharp,
+              }}
+            >
+              Explore the tracks <Arrow />
+            </motion.a>
+            <motion.a
+              className="button button--quiet"
+              href="#faq"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{
+                duration: fastDuration,
+                ease: motionTokens.easing.sharp,
+              }}
+            >
+              Read FAQ
+            </motion.a>
+          </div>
         </div>
       </div>
     </section>
@@ -2585,16 +2610,20 @@ export function Landing() {
       ];
       const threshold = vh * 0.45;
       let nextActive = "home";
-      for (const [sectionId, navId] of navSectionPairs) {
-        const el = sections.find((item) => item.id === sectionId);
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const triggerTop =
-          sectionId === "about" ? Math.max(0, rect.top) : rect.top;
-        if (sectionId === "about") {
-          if (rect.top <= 16) nextActive = navId;
-        } else if (triggerTop <= threshold) {
-          nextActive = navId;
+      if (window.scrollY + vh >= document.documentElement.scrollHeight - 60) {
+        nextActive = "team";
+      } else {
+        for (const [sectionId, navId] of navSectionPairs) {
+          const el = sections.find((item) => item.id === sectionId);
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          const triggerTop =
+            sectionId === "about" ? Math.max(0, rect.top) : rect.top;
+          if (sectionId === "about") {
+            if (rect.top <= 16) nextActive = navId;
+          } else if (triggerTop <= threshold) {
+            nextActive = navId;
+          }
         }
       }
       setActive((prev) => (prev === nextActive ? prev : nextActive));
@@ -2664,7 +2693,7 @@ export function Landing() {
           <Hero lowEnd={lowEnd} />
           <GreatHall lowEnd={lowEnd} />
           <Tracks lowEnd={lowEnd} />
-          <Timeline lowEnd={lowEnd} />
+          <Timeline />
           <Rewards lowEnd={lowEnd} />
           <Grounds lowEnd={lowEnd} />
           <KnowledgeChamber lowEnd={lowEnd} />

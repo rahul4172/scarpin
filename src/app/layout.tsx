@@ -31,7 +31,11 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${lumos.variable} ${cormorant.variable}`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${lumos.variable} ${cormorant.variable}`}
+    >
       <body>{children}</body>
     </html>
   );

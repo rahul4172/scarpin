@@ -241,6 +241,7 @@ export const milestones = [
       "Sign up for InnoFusion 4.0 and reserve your place before the portal closes.",
     side: "left",
     artifact: "timeline-watch.png",
+    visited: true,
   },
   {
     number: "02",
@@ -251,6 +252,7 @@ export const milestones = [
       "Form your team of up to four builders and pick one of the six magical disciplines.",
     side: "right",
     artifact: null,
+    visited: false,
   },
   {
     number: "03",
@@ -261,6 +263,7 @@ export const milestones = [
       "Collaborate across software and hardware to build working prototypes at UEM Kolkata.",
     side: "left",
     artifact: "timeline-hourglass.png",
+    visited: false,
   },
   {
     number: "04",
@@ -271,6 +274,7 @@ export const milestones = [
       "Submit your project artifacts and pitch your solution to the panel of evaluators.",
     side: "right",
     artifact: null,
+    visited: false,
   },
   {
     number: "05",
@@ -281,6 +285,7 @@ export const milestones = [
       "Celebrate the winning innovations and unlock the treasures in the Chamber of Rewards.",
     side: "left",
     artifact: "timeline-goblet.png",
+    visited: false,
   },
 ] as const;
 

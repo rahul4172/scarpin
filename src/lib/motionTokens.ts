@@ -1,6 +1,3 @@
-/** Fired once the Arrival intro stops covering the page. */
-export const ARRIVAL_COMPLETE_EVENT = "innofusion:arrival-complete";
-
 export const motionTokens = {
   duration: {
     fast: 0.18,
@@ -29,17 +26,13 @@ export function isLowEndDevice(): boolean {
   const nav = navigator as NavigatorWithMemory;
   if (nav.deviceMemory !== undefined && nav.deviceMemory <= 2) return true;
   if (
+    nav.deviceMemory === undefined &&
     typeof nav.hardwareConcurrency === "number" &&
     nav.hardwareConcurrency <= 4
   ) {
     return true;
   }
   return false;
-}
-
-export function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || !window.matchMedia) return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export function adaptDuration(

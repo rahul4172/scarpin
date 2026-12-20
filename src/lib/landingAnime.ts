@@ -6,15 +6,8 @@ import {
   stagger,
   utils,
 } from "animejs";
-import { ARRIVAL_COMPLETE_EVENT, prefersReducedMotion } from "./motionTokens";
 
-const heroIntroStarted = new WeakSet<HTMLElement>();
-
-export function initLandingAnime(
-  root: HTMLElement,
-  lowEnd: boolean,
-): () => void {
-  if (prefersReducedMotion()) return () => {};
+export function initLandingAnime(root: HTMLElement, lowEnd: boolean): () => void {
   const ease = cubicBezier(0.22, 1, 0.36, 1);
   const popSpring = spring({ mass: 1.05, stiffness: 88, damping: 15 });
   const dur = (ms: number) => (lowEnd ? Math.min(ms, 300) : ms);
@@ -53,55 +46,39 @@ export function initLandingAnime(
       observers.push(io);
     };
 
-    // Hero opening orchestration, held until the Arrival intro stops covering it.
-    const startHeroIntro = () => {
-      if (heroIntroStarted.has(root)) return;
-      heroIntroStarted.add(root);
-      createTimeline({ defaults: { ease, duration: dur(820) } })
-        .add("[data-hero-eyebrow]", { opacity: [0, 1], translateY: [14, 0] })
-        .add(
-          "[data-hero-wordmark]",
-          { opacity: [0, 1], translateY: [28, 0], scale: [0.95, 1] },
-          "-=580",
-        )
-        .add(
-          "[data-hero-desc]",
-          { opacity: [0, 1], translateY: [20, 0] },
-          "-=540",
-        )
-        .add(
-          "[data-hero-cta]",
-          {
-            opacity: [0, 1],
-            translateY: [18, 0],
-            scale: [0.96, 1],
-            delay: stagger(95),
-          },
-          "-=520",
-        )
-        .add(
-          "[data-hero-tagline]",
-          { opacity: [0, 1], translateX: [-16, 0] },
-          "-=480",
-        )
-        .add(
-          "[data-hero-meta]",
-          { opacity: [0, 1], translateY: [12, 0], delay: stagger(80) },
-          "-=480",
-        );
-    };
-
-    let removeArrivalListener: (() => void) | undefined;
-    if (root.querySelector(".arrival")) {
-      const onArrivalComplete = () => startHeroIntro();
-      window.addEventListener(ARRIVAL_COMPLETE_EVENT, onArrivalComplete, {
-        once: true,
-      });
-      removeArrivalListener = () =>
-        window.removeEventListener(ARRIVAL_COMPLETE_EVENT, onArrivalComplete);
-    } else {
-      startHeroIntro();
-    }
+    // Hero opening orchestration on initial page load
+    createTimeline({ defaults: { ease, duration: dur(820) } })
+      .add("[data-hero-eyebrow]", { opacity: [0, 1], translateY: [14, 0] })
+      .add(
+        "[data-hero-wordmark]",
+        { opacity: [0, 1], translateY: [28, 0], scale: [0.95, 1] },
+        "-=580",
+      )
+      .add(
+        "[data-hero-desc]",
+        { opacity: [0, 1], translateY: [20, 0] },
+        "-=540",
+      )
+      .add(
+        "[data-hero-cta]",
+        {
+          opacity: [0, 1],
+          translateY: [18, 0],
+          scale: [0.96, 1],
+          delay: stagger(95),
+        },
+        "-=520",
+      )
+      .add(
+        "[data-hero-tagline]",
+        { opacity: [0, 1], translateX: [-16, 0] },
+        "-=480",
+      )
+      .add(
+        "[data-hero-meta]",
+        { opacity: [0, 1], translateY: [12, 0], delay: stagger(80) },
+        "-=480",
+      );
 
     // Global chapter headings & horizon dividers (excluding #about which is scroll-choreographed)
     for (const heading of root.querySelectorAll(".section-heading")) {
@@ -443,71 +420,9 @@ export function initLandingAnime(
     }
 
     return () => {
-      removeArrivalListener?.();
       for (const io of observers) io.disconnect();
     };
   });
 
   return () => scope.revert();
-}
-
-export function animateTimelineCheckpointReveal(
-  milestoneEl: HTMLElement,
-  lowEnd: boolean,
-) {
-  const ease = cubicBezier(0.22, 1, 0.36, 1);
-  const dur = (ms: number) => (lowEnd ? Math.min(ms, 300) : ms);
-  const textLines = milestoneEl.querySelectorAll(
-    ".timeline-card .eyebrow, .timeline-card h3, .timeline-card .timeline-desc",
-  );
-  const card = milestoneEl.querySelector(".timeline-card");
-  const artifact = milestoneEl.querySelector(".timeline-artifact");
-
-  if (prefersReducedMotion()) {
-    if (card) utils.set(card, { opacity: 1, translateY: 0, scale: 1 });
-    if (textLines.length > 0) {
-      utils.set(textLines, { opacity: 1, translateY: 0 });
-    }
-    if (artifact) {
-      utils.set(artifact, { opacity: 1, scale: 1, rotate: 0, translateY: 0 });
-    }
-    return createTimeline();
-  }
-
-  const tl = createTimeline({ defaults: { ease } });
-  if (card) {
-    tl.add(card, {
-      opacity: [0.14, 1],
-      translateY: [30, 0],
-      scale: [0.95, 1],
-      duration: dur(820),
-    });
-  }
-  if (textLines.length > 0) {
-    tl.add(
-      textLines,
-      {
-        opacity: [0.3, 1],
-        translateY: [18, 0],
-        duration: dur(680),
-        delay: stagger(80),
-      },
-      "-=700",
-    );
-  }
-  if (artifact) {
-    tl.add(
-      artifact,
-      {
-        opacity: [0.1, 1],
-        scale: [0.84, 1],
-        rotate: [-4, 0],
-        translateY: [28, 0],
-        duration: dur(880),
-      },
-      "-=660",
-    );
-  }
-
-  return tl;
 }

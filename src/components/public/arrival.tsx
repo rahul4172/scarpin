@@ -2,7 +2,6 @@
 
 import { animate } from "animejs";
 import { useEffect, useRef, useState } from "react";
-import { ARRIVAL_COMPLETE_EVENT } from "@/lib/motionTokens";
 import { createFlight } from "./eagle-flight";
 
 export function Arrival() {
@@ -13,16 +12,6 @@ export function Arrival() {
   const number = useRef<HTMLOutputElement>(null);
   const [visible, setVisible] = useState(true);
   const [leaving, setLeaving] = useState(false);
-  const announced = useRef(false);
-
-  // Let the hero intro start as the overlay begins to fade instead of
-  // finishing unseen behind it.
-  useEffect(() => {
-    if (visible && !leaving) return;
-    if (announced.current) return;
-    announced.current = true;
-    window.dispatchEvent(new Event(ARRIVAL_COMPLETE_EVENT));
-  }, [leaving, visible]);
 
   useEffect(() => {
     if (!visible || !canvas.current || !trail.current || !perch.current) return;
@@ -30,7 +19,6 @@ export function Arrival() {
       setVisible(false);
       return;
     }
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let renderer: Awaited<ReturnType<typeof createFlight>> | undefined;
     const clock = { progress: 0 };
     let disposed = false;
@@ -46,18 +34,18 @@ export function Arrival() {
         );
         bar.current.setAttribute("aria-valuenow", String(value));
       }
-      renderer?.draw(reduced ? 100 : clock.progress);
+      renderer?.draw(clock.progress);
     };
     const finish = () => {
       if (disposed || landing) return;
       landing = animate(clock, {
         progress: 100,
-        duration: reduced ? 0 : 1100,
+        duration: 1100,
         ease: "outQuad",
         onUpdate: update,
         onComplete: () => {
           update();
-          hold = window.setTimeout(() => setLeaving(true), reduced ? 100 : 900);
+          hold = window.setTimeout(() => setLeaving(true), 900);
         },
       });
     };
@@ -65,7 +53,7 @@ export function Arrival() {
     const flight = animate(clock, {
       autoplay: false,
       progress: 85,
-      duration: reduced ? 250 : 3900,
+      duration: 3900,
       ease: "linear",
       onUpdate: update,
       onComplete: finish,
