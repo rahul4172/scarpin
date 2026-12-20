@@ -16,12 +16,19 @@ type UploadSignature = {
   expiresIn: number;
 };
 
-export async function signUpload(input: UploadSignature) {
+function bucketAccess() {
   const env = loadRuntimeEnv();
+  return { client: getR2Client(env), bucket: env.R2_BUCKET_NAME };
+}
+
+export async function signUpload(
+  input: UploadSignature,
+  { client, bucket } = bucketAccess(),
+) {
   const uploadUrl = await getSignedUrl(
-    getR2Client(env),
+    client,
     new PutObjectCommand({
-      Bucket: env.R2_BUCKET_NAME,
+      Bucket: bucket,
       Key: input.objectKey,
       ContentType: input.mimeType,
       ContentLength: input.sizeBytes,
@@ -56,11 +63,11 @@ const objectMetadata = z.object({
 });
 
 export async function inspectUpload(objectKey: string) {
-  const env = loadRuntimeEnv();
+  const { client, bucket } = bucketAccess();
   try {
-    const result = await getR2Client(env).send(
+    const result = await client.send(
       new HeadObjectCommand({
-        Bucket: env.R2_BUCKET_NAME,
+        Bucket: bucket,
         Key: objectKey,
       }),
       { abortSignal: AbortSignal.timeout(4000) },

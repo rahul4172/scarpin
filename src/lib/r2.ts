@@ -5,7 +5,7 @@ let client: S3Client | undefined;
 
 export function getR2Client(env = loadRuntimeEnv()) {
   client ??= new S3Client({
-    region: "auto",
+    region: env.R2_ENDPOINT_URL ? "us-east-1" : "auto",
     endpoint:
       env.R2_ENDPOINT_URL ??
       `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
