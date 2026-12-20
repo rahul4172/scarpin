@@ -319,6 +319,91 @@ The credential endpoints share Redis limits of 60 requests per client per minute
 
    Expect healthy PostgreSQL and Redis, one passing HTTP test, and `401` for the final anonymous request. To stop, press Ctrl+C in the app terminal and run `just docker-down` from the checkout.
 
+### Test issue #4 on Ubuntu
+
+An active participant can create a team in a published domain with `POST /api/teams` and a JSON body containing `name` and `domain_id`. The `201` response contains `team_id` and `invite_code`. A participant joins with `POST /api/teams/:id/members/accept` and a JSON body containing `invite_code`. A new membership returns `201`, and a valid replay returns the existing membership with `200`, even on a full team. An invalid invite, unknown team, or inactive team returns `404 INVALID_INVITE`. A fifth member gets `409 TEAM_FULL`, and an attempt to enter a second active team gets `409 ACTIVE_TEAM_EXISTS`.
+
+`GET /api/teams/me` returns `{ "team": null }` for a participant without an active team. A roster includes the team, member display names and roles, and an `invite_code` field visible to the leader. Both write endpoints require the configured app origin. Leaders can share the code privately with intended teammates. The code and the team ID are needed to join.
+
+Team creation commits the new team and its leader membership together. Both membership write paths lock the participant row before checking their active memberships, and acceptance locks the existing team row before validating the invite and counting seats. The leader counts toward the four seats. Keep this lock order in any future membership write path. The feature uses the existing schema and `unique_team_user` constraint.
+
+1. On the Ubuntu server, use a disposable development checkout and database. After the branch is published, select it and prepare the environment. Install `jq` with `sudo apt-get install -y jq` if needed for the HTTP smoke test.
+
+   ```bash
+   git fetch origin
+   git switch feat/4-teams
+   umask 077
+   just setup
+   chmod 600 .env
+   openssl rand -hex 32
+   ```
+
+   Set `BETTER_AUTH_SECRET` in `.env` to the generated value. Use `http://localhost:3000` for `APP_URL`, `NEXT_PUBLIC_APP_URL`, and `BETTER_AUTH_URL`, and set `AUTH_TRUST_PROXY=false` for this loopback test. Use the disposable Compose database URL from `.env.example` and keep the secret stable across restarts.
+
+2. Start the dependencies, migrate the database, and run verification. The teams integration test creates fixtures, briefly adds a test constraint to simulate a failed leader insert, and cleans up after itself. Run it only against the disposable database. GitHub Actions runs the same test against a fresh PostgreSQL 17 service for pull requests.
+
+   ```bash
+   docker compose --env-file .env config --quiet
+   just docker-up
+   just db-migrate
+   just db-seed
+   just ci
+   SCARPIN_TEAMS_TEST_DB=1 BETTER_AUTH_TELEMETRY=false bun test src/modules/teams/teams.e2e.test.ts
+   bun run dev --hostname 127.0.0.1 --port 3000
+   ```
+
+   Expect the database test to pass for creation rollback, last-seat races, duplicate joins, create-versus-join races, and roster visibility. A Next.js process is needed for the HTTP smoke test below. The integration test sends requests directly to the mounted Hono app.
+
+3. In a second Bash shell in the same checkout, sign up two participants, create a team, join it, and check both rosters. The published domain ID below comes from `just db-seed`.
+
+   ```bash
+   set -euo pipefail
+   umask 077
+   base=http://localhost:3000
+   published_domain=503bd4d1-3d89-4656-a3f1-d63d90654ef1
+   fixture="$(date +%s)-$$"
+   leader_cookie=$(mktemp)
+   member_cookie=$(mktemp)
+   trap 'rm -f "$leader_cookie" "$member_cookie"' EXIT
+
+   register() {
+     local role=$1 cookie=$2 password
+     password=$(openssl rand -hex 24)
+     curl -fsS -c "$cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
+       --data "$(jq -n --arg fullName "Teams Smoke $role" \
+         --arg email "teams-$role-$fixture@example.com" --arg password "$password" \
+         '{$fullName,$email,$password}')" "$base/api/auth/sign-up" > /dev/null
+   }
+
+   curl -fsS "$base/api/health"
+   register leader "$leader_cookie"
+   register member "$member_cookie"
+   curl -fsS -b "$member_cookie" "$base/api/teams/me" | jq -e '.team == null'
+
+   team=$(curl -fsS -b "$leader_cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
+     --data "$(jq -n --arg domain_id "$published_domain" '{name:"Teams Smoke",$domain_id}')" \
+     "$base/api/teams")
+   team_id=$(jq -er '.team_id' <<< "$team")
+   invite_code=$(jq -er '.invite_code' <<< "$team")
+   unset team
+
+   for expected in 201 200; do
+     status=$(curl -fsS -o /dev/null -w '%{http_code}' -b "$member_cookie" \
+       -H "Origin: $base" -H 'Content-Type: application/json' \
+       --data "$(jq -n --arg invite_code "$invite_code" '{$invite_code}')" \
+       "$base/api/teams/$team_id/members/accept")
+     test "$status" = "$expected"
+   done
+   unset invite_code
+
+   curl -fsS -b "$leader_cookie" "$base/api/teams/me" | jq -e \
+     --arg id "$team_id" '.team.team_id == $id and (.team | has("invite_code")) and (.team.members | length == 2)'
+   curl -fsS -b "$member_cookie" "$base/api/teams/me" | jq -e \
+     --arg id "$team_id" '.team.team_id == $id and (.team | has("invite_code") | not) and (.team.members | length == 2)'
+   ```
+
+   Exit the second shell to remove its cookie files. Stop the app with Ctrl+C and run `just docker-down` from the checkout. The manual smoke fixtures stay in the disposable database volume.
+
 ### Serve the Ubuntu deployment over HTTPS
 
 Set `APP_URL`, `NEXT_PUBLIC_APP_URL`, and `BETTER_AUTH_URL` to the same public HTTPS origin without a path. Use deployment credentials in `.env`. Keep PostgreSQL and Redis on private interfaces. Build and start Next.js on loopback behind your HTTPS reverse proxy.
