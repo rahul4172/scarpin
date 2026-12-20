@@ -259,6 +259,10 @@ The ten core tables and their relationships follow the [core data model](docs/ar
 
 The enum labels are initial schema choices where the diagrams leave them open. Evaluation scores use PostgreSQL `decimal` with unconstrained precision and scale until scoring policy is defined. The file table checks that stored sizes are between 1 and 10,485,760 bytes. Team capacity is enforced by the team service's parent-row lock protocol when membership writes are implemented. The migration adds a PostgreSQL trigger to reject updates, deletes, and truncation of audit records. Audit metadata defaults to an empty object. The audit actor references `users.id`, and the audited entity ID is polymorphic.
 
+### Catalogue indexes
+
+The catalogue adds B-tree indexes on `domains (is_published, created_at, id)` and on `problem_statements` for both `(is_published, created_at, id)` and `(domain_id, is_published, created_at, id)`. These indexes extend the core data model to support the public list ordering after the equality filters. Apply them with `just db-migrate` before deploying the catalogue code. The index builds permit reads and block writes to their tables until the migration commits.
+
 ### Better Auth persistence
 
 `users.id` is the shared UUID identity and `full_name` maps to Better Auth's name field. The issue #3 migration adds `users.image` for Better Auth's optional profile field and adds three tables:
@@ -325,7 +329,9 @@ The credential endpoints share Redis limits of 60 requests per client per minute
 
 Active administrators can create drafts with `POST /api/admin/domains` and `POST /api/admin/problems`, and edit them with `PATCH /api/admin/domains/:id` and `PATCH /api/admin/problems/:id`. Append `/publication` to either PATCH path and send `{"isPublished":true}` to publish or `{"isPublished":false}` to unpublish. Each state change and its audit row commit together. Repeating a publication request that already matches the stored state creates no additional audit row.
 
-Redis caches each published list page and filter for `CATALOGUE_CACHE_TTL_SECONDS` (default `300`). Admin writes invalidate every list and filter at commit. A write fence blocks older cache fills and makes public reads use PostgreSQL while a change is in progress. If Redis is unavailable before an admin write, the endpoint returns `503 CATALOGUE_CACHE_UNAVAILABLE` before changing the catalogue. If a change commits and Redis cannot finalize invalidation, public reads use PostgreSQL until cache recovery can safely resume. Start the cache empty after restoring a PostgreSQL backup or switching to a different database.
+Redis caches published list pages for `CATALOGUE_CACHE_TTL_SECONDS` (default `300`). An empty page for a published domain can be cached. A filter for an unknown or unpublished domain returns an empty page without adding a cache entry. Admin writes invalidate every list and filter at commit. A write fence blocks older cache fills and makes public reads use PostgreSQL while a change is in progress. If Redis is unavailable before an admin write, the endpoint returns `503 CATALOGUE_CACHE_UNAVAILABLE` before changing the catalogue. If a change commits and Redis cannot finalize invalidation, public reads use PostgreSQL until cache recovery can safely resume. Start the cache empty after restoring a PostgreSQL backup or switching to a different database.
+
+Both public endpoints share a limit of 120 requests per minute per trusted client IP. Requests without a trusted IP share one quota. During a Redis outage, each app process uses a shared 120-request fallback budget per minute before returning `429` with `Retry-After`.
 
 1. Use a disposable Compose stack on the Ubuntu server. Once the issue branch is available on GitHub, prepare the checkout. Install `jq` if needed with `sudo apt-get install -y jq`.
 
@@ -379,7 +385,7 @@ Redis caches each published list page and filter for `CATALOGUE_CACHE_TTL_SECOND
 
    docker compose exec -T postgres psql -v ON_ERROR_STOP=1 \
      -U innofusion -d innofusion -v actor="$admin_id" <<'SQL'
-   UPDATE users SET role = 'ADMIN' WHERE id = :'actor'::uuid;
+   UPDATE users SET global_role = 'ADMIN' WHERE id = :'actor'::uuid;
    SQL
 
    auth sign-in "$(jq -n --arg email "$email" --arg password "$password" \
@@ -418,14 +424,19 @@ Redis caches each published list page and filter for `CATALOGUE_CACHE_TTL_SECOND
    curl -fsS "$filtered" | jq -e '.items == []'
    ```
 
-4. Check the filtered key's TTL, then confirm that the warmed list works during a PostgreSQL stop. Run service-stop commands only on the disposable stack.
+4. Verify an unknown filter creates no Redis key. Check the unfiltered list's TTL, then confirm it works during a PostgreSQL stop. Run service-stop commands only on the disposable stack.
 
    ```bash
-   curl -fsS "$filtered" > /dev/null
-   digest=$(printf '["problems","%s",1,100]' "$domain_id" | sha256sum | cut -d ' ' -f 1)
-   docker compose exec -T redis redis-cli TTL "catalogue:v1:{public}:list:$digest"
+   unknown_id=$(cat /proc/sys/kernel/random/uuid)
+   curl -fsS "$problems&domainId=$unknown_id" | jq -e '.items == []'
+   unknown_digest=$(printf '["problems","%s",1,100]' "$unknown_id" | sha256sum | cut -d ' ' -f 1)
+   test "$(docker compose exec -T redis redis-cli TTL "catalogue:v2:{public}:list:$unknown_digest")" = -2
+
+   curl -fsS "$problems" > /dev/null
+   digest=$(printf '%s' '["problems",null,1,100]' | sha256sum | cut -d ' ' -f 1)
+   docker compose exec -T redis redis-cli TTL "catalogue:v2:{public}:list:$digest"
    docker compose stop postgres
-   curl -fsS "$filtered" | jq -e '.items == []'
+   curl -fsS "$problems" | jq -e --arg id "$problem_id" 'all(.items[]; .id != $id)'
    docker compose up -d --wait postgres
    ```
 
