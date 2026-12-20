@@ -33,3 +33,38 @@ jobs:
       - uses: extractions/setup-just@v4
       - run: just setup
       - run: just ${{ matrix.recipe }}
+
+  teams-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: innofusion
+          POSTGRES_USER: innofusion
+          POSTGRES_PASSWORD: innofusion-local
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U innofusion -d innofusion"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - uses: extractions/setup-just@v4
+      - run: just setup
+      - run: just db-migrate
+      - run: bun test src/modules/teams/teams.e2e.test.ts
+        env:
+          SCARPIN_TEAMS_TEST_DB: "1"
+          BETTER_AUTH_TELEMETRY: "false"
