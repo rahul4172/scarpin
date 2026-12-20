@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="50" height="56" viewBox="0 0 50 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="UEM destination marker">
+<circle id="Golden pulse" cx="25" cy="25" r="25" fill="url(#paint0_radial_0_34)"/>
+<g id="Gold location pin">
+<path id="Vector" d="M25 42C25 42 13 29 13 22C13 20.4241 13.3104 18.8637 13.9134 17.4078C14.5165 15.9519 15.4004 14.629 16.5147 13.5147C17.629 12.4004 18.9519 11.5165 20.4078 10.9134C21.8637 10.3104 23.4241 10 25 10C26.5759 10 28.1363 10.3104 29.5922 10.9134C31.0481 11.5165 32.371 12.4004 33.4853 13.5147C34.5996 14.629 35.4835 15.9519 36.0866 17.4078C36.6896 18.8637 37 20.4241 37 22C37 29 25 42 25 42Z" fill="#35261B" stroke-width="2" stroke="#E5B85C"/>
+<path id="Vector_2" d="M25 26C27.2091 26 29 24.2091 29 22C29 19.7909 27.2091 18 25 18C22.7909 18 21 19.7909 21 22C21 24.2091 22.7909 26 25 26Z" fill="#E5B85C"/>
+</g>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_34" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(25 25) scale(25)">
+<stop stop-color="#FFBF4D" stop-opacity="0.7"/>
+<stop offset="1" stop-color="#FFBF4D" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

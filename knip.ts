@@ -14,9 +14,9 @@ const config: KnipConfig = {
   project: ["src/**/*.{ts,tsx}!", "*.config.ts", "next.config.ts!"],
   ignore: [".next/**", "next-env.d.ts"],
   // Empty source files reserve paths during scaffolding. Check them once they contain code.
-  ignoreFiles: globSync("src/**/*.{ts,tsx}").filter(
-    (file) => statSync(file).size === 0,
-  ),
+  ignoreFiles: globSync("src/**/*.{ts,tsx}")
+    .filter((file) => statSync(file).size === 0)
+    .map((file) => file.replaceAll("\\", "/")),
   // Dependencies reserved for the backend scaffold. Remove each exception when it is wired up.
   ignoreDependencies: [
     "@aws-sdk/client-s3",

@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1200" height="1906" viewBox="0 0 1200 1906" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Continuous enchanted trail" clip-path="url(#clip0_0_122)">
+<path id="Lavender connecting path" d="M600 0C600 73 540 73 540 146C540 346 660 346 660 546C660 746 540 746 540 946C540 1146 660 1146 660 1346C660 1546 540 1546 540 1746C540 1842 600 1876 600 1906" stroke-width="1.1" stroke-linecap="round" stroke="#A397B9" stroke-opacity="0.35"/>
+<path id="Illuminated progress" d="M600 0C600 73 540 73 540 146" stroke-width="1.25" stroke-linecap="round" stroke="#C2A16E" stroke-opacity="0.8"/>
+</g>
+<defs>
+<clipPath id="clip0_0_122">
+<rect width="1200" height="1906" fill="white"/>
+</clipPath>
+</defs>
+</svg>
