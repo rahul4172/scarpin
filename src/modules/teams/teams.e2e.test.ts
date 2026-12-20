@@ -264,7 +264,16 @@ test.skipIf(process.env.SCARPIN_TEAMS_TEST_DB !== "1")(
       expect(await (await call("/me", loser.cookie)).json()).toEqual({
         team: null,
       });
-      expect(await (await call("/me", leader.cookie)).json()).toMatchObject({
+      const leaderRoster = await (await call("/me", leader.cookie)).json();
+      const memberRoster = await (await call("/me", first.cookie)).json();
+      expect(memberRoster.team).not.toHaveProperty("invite_code");
+      for (const { team: roster } of [leaderRoster, memberRoster]) {
+        expect(roster.members).toHaveLength(4);
+        for (const member of roster.members) {
+          expect(member).not.toHaveProperty("email");
+        }
+      }
+      expect(leaderRoster).toMatchObject({
         team: {
           ...team,
           leader_user_id: leader.id,
@@ -276,10 +285,6 @@ test.skipIf(process.env.SCARPIN_TEAMS_TEST_DB !== "1")(
           ]),
         },
       });
-      const memberRoster = await (await call("/me", first.cookie)).json();
-      expect(memberRoster.team).not.toHaveProperty("invite_code");
-      expect(memberRoster.team.members).toHaveLength(4);
-      expect(memberRoster.team.members[0]).not.toHaveProperty("email");
 
       const otherTeam = await newTeam(otherLeader.cookie);
       const crossTeamRace = await Promise.all([
