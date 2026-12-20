@@ -2,7 +2,13 @@ import { and, asc, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { getDatabase } from "../../db";
 import { domains, problemStatements } from "../../db/schema";
-import type { domainsQuery, problemsQuery } from "./schema";
+import { cachedList } from "./cache";
+import {
+  domainPage,
+  type domainsQuery,
+  problemPage,
+  type problemsQuery,
+} from "./schema";
 
 function pageOf<Item>(rows: Item[], page: number, limit: number) {
   return {
@@ -17,19 +23,21 @@ export async function listDomains({
   page,
   limit,
 }: z.output<typeof domainsQuery>) {
-  const rows = await getDatabase()
-    .db.select({
-      id: domains.id,
-      name: domains.name,
-      slug: domains.slug,
-      description: domains.description,
-    })
-    .from(domains)
-    .where(eq(domains.isPublished, true))
-    .orderBy(asc(domains.createdAt), asc(domains.id))
-    .limit(limit + 1)
-    .offset((page - 1) * limit);
-  return pageOf(rows, page, limit);
+  return cachedList(["domains", page, limit], domainPage, async () => {
+    const rows = await getDatabase()
+      .db.select({
+        id: domains.id,
+        name: domains.name,
+        slug: domains.slug,
+        description: domains.description,
+      })
+      .from(domains)
+      .where(eq(domains.isPublished, true))
+      .orderBy(asc(domains.createdAt), asc(domains.id))
+      .limit(limit + 1)
+      .offset((page - 1) * limit);
+    return pageOf(rows, page, limit);
+  });
 }
 
 export async function listProblems({
@@ -37,25 +45,31 @@ export async function listProblems({
   limit,
   domainId,
 }: z.output<typeof problemsQuery>) {
-  const rows = await getDatabase()
-    .db.select({
-      id: problemStatements.id,
-      domainId: problemStatements.domainId,
-      title: problemStatements.title,
-      description: problemStatements.description,
-      referenceCode: problemStatements.referenceCode,
-    })
-    .from(problemStatements)
-    .innerJoin(domains, eq(problemStatements.domainId, domains.id))
-    .where(
-      and(
-        eq(problemStatements.isPublished, true),
-        eq(domains.isPublished, true),
-        domainId ? eq(problemStatements.domainId, domainId) : undefined,
-      ),
-    )
-    .orderBy(asc(problemStatements.createdAt), asc(problemStatements.id))
-    .limit(limit + 1)
-    .offset((page - 1) * limit);
-  return pageOf(rows, page, limit);
+  return cachedList(
+    ["problems", domainId ?? null, page, limit],
+    problemPage,
+    async () => {
+      const rows = await getDatabase()
+        .db.select({
+          id: problemStatements.id,
+          domainId: problemStatements.domainId,
+          title: problemStatements.title,
+          description: problemStatements.description,
+          referenceCode: problemStatements.referenceCode,
+        })
+        .from(problemStatements)
+        .innerJoin(domains, eq(problemStatements.domainId, domains.id))
+        .where(
+          and(
+            eq(problemStatements.isPublished, true),
+            eq(domains.isPublished, true),
+            domainId ? eq(problemStatements.domainId, domainId) : undefined,
+          ),
+        )
+        .orderBy(asc(problemStatements.createdAt), asc(problemStatements.id))
+        .limit(limit + 1)
+        .offset((page - 1) * limit);
+      return pageOf(rows, page, limit);
+    },
+  );
 }
