@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { getDatabase } from "../../db";
 import { teamMembers, teams, users } from "../../db/schema";
 
@@ -16,16 +16,21 @@ export async function lockParticipant(tx: TeamTransaction, userId: string) {
   return participant;
 }
 
-export async function findActiveMembership(
-  tx: TeamTransaction,
-  userId: string,
-) {
-  const [membership] = await tx
+function activeMembership(db: Database | TeamTransaction, userId: string) {
+  return db
     .select({ teamId: teamMembers.teamId })
     .from(teamMembers)
     .innerJoin(teams, eq(teams.id, teamMembers.teamId))
     .where(and(eq(teamMembers.userId, userId), eq(teams.status, "ACTIVE")))
+    .orderBy(asc(teamMembers.joinedAt), asc(teamMembers.id))
     .limit(1);
+}
+
+export async function findActiveMembership(
+  tx: TeamTransaction,
+  userId: string,
+) {
+  const [membership] = await activeMembership(tx, userId);
   return membership;
 }
 
@@ -75,4 +80,32 @@ export async function addMember(
     .values({ teamId, userId, teamRole: "MEMBER" })
     .returning(membershipFields);
   return membership;
+}
+
+export function findRoster(db: Database, userId: string) {
+  const ownMembership = activeMembership(db, userId).as("own_membership");
+
+  return db
+    .select({
+      team: {
+        team_id: teams.id,
+        name: teams.name,
+        domain_id: teams.domainId,
+        leader_user_id: teams.leaderUserId,
+      },
+      inviteCode: sql<
+        string | null
+      >`case when ${teams.leaderUserId} = ${userId} then ${teams.inviteCode} end`,
+      member: {
+        user_id: teamMembers.userId,
+        full_name: users.fullName,
+        team_role: teamMembers.teamRole,
+        joined_at: teamMembers.joinedAt,
+      },
+    })
+    .from(ownMembership)
+    .innerJoin(teams, eq(teams.id, ownMembership.teamId))
+    .innerJoin(teamMembers, eq(teamMembers.teamId, teams.id))
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .orderBy(asc(teamMembers.joinedAt), asc(teamMembers.id));
 }

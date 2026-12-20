@@ -8,6 +8,7 @@ import {
   countMembers,
   findActiveMembership,
   findMembership,
+  findRoster,
   lockParticipant,
   lockTeam,
   type TeamTransaction,
@@ -118,4 +119,18 @@ export function acceptTeamInvite(
     const membership = await addMember(tx, teamId, userId);
     return { membership, created: true };
   });
+}
+
+export async function getTeamRoster(userId: string) {
+  const rows = await findRoster(getDatabase().db, userId);
+  const first = rows[0];
+  if (!first) return { team: null };
+
+  return {
+    team: {
+      ...first.team,
+      ...(first.inviteCode !== null && { invite_code: first.inviteCode }),
+      members: rows.map(({ member }) => member),
+    },
+  };
 }

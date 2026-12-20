@@ -10,7 +10,12 @@ import {
   emptyTeamsQuery,
   teamParams,
 } from "./schema";
-import { acceptTeamInvite, createTeam, TeamError } from "./service";
+import {
+  acceptTeamInvite,
+  createTeam,
+  getTeamRoster,
+  TeamError,
+} from "./service";
 
 export const teamRoutes = new Hono<AuthEnv>();
 
@@ -48,6 +53,10 @@ teamRoutes.post(
       ),
       status: 201,
     })),
+);
+
+teamRoutes.get("/me", validate("query", emptyTeamsQuery), async (context) =>
+  context.json(await getTeamRoster(context.var.principal.userId)),
 );
 
 teamRoutes.post(
