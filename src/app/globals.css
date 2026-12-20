@@ -9,6 +9,7 @@
   --gold-light: #e7c98f;
   --line: #c2a16e38;
   --edge: clamp(22px, 5vw, 96px);
+  --brand-logo-size: 48px;
   --sans: "DM Sans Variable", Arial, sans-serif;
   --display: var(--font-cormorant), "Cinzel Variable", Georgia, serif;
   --cinzel: "Cinzel Variable", Georgia, serif;
@@ -137,8 +138,8 @@ main:focus {
   gap: 10px;
 }
 .brand img {
-  width: 48px;
-  height: 48px;
+  width: var(--brand-logo-size);
+  height: var(--brand-logo-size);
   object-fit: contain;
 }
 .brand > span {
@@ -2017,7 +2018,7 @@ main:focus {
   .mobile-nav {
     display: grid;
     position: absolute;
-    inset: 66px 0 auto auto;
+    inset: calc(var(--brand-logo-size) + 18px) 0 auto auto;
     width: min(100%, 335px);
     max-height: max(200px, calc(100dvh - 96px));
     overflow-y: auto;
@@ -2065,9 +2066,8 @@ main:focus {
     box-shadow: none;
     backdrop-filter: none;
   }
-  .brand img {
-    width: clamp(64px, 18vw, 88px);
-    height: clamp(64px, 18vw, 88px);
+  :root {
+    --brand-logo-size: clamp(64px, 18vw, 88px);
   }
   .brand > span,
   .header-cta-slot,
@@ -2125,7 +2125,8 @@ main:focus {
     inset: 44% 0 0;
   }
   .hero-title {
-    inset: clamp(92px, 11.5svh, 114px) 18px auto;
+    inset: max(clamp(92px, 11.5svh, 114px), calc(var(--brand-logo-size) + 26px))
+      18px auto;
   }
   .hero-title .eyebrow--lined {
     display: none;
