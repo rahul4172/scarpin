@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { reportException } from "../lib/sentry";
 import { authRoutes } from "../modules/auth/routes";
+import { createCatalogueRoutes } from "../modules/catalogue/routes";
 import { apiError } from "./errors";
 import { healthChecks, probe } from "./health";
 import { type ApiEnv, observability } from "./middleware/observability";
@@ -44,5 +45,5 @@ export function createApp(checks = healthChecks) {
     return context.json({ status: "ok", dependencies });
   });
 
-  return app.route("/auth", authRoutes);
+  return app.route("/auth", authRoutes).route("/", createCatalogueRoutes());
 }
