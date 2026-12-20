@@ -67,11 +67,12 @@ type RateLimitOptions = {
   limit: number;
   windowMs: number;
   identify: (context: Context) => string | undefined;
+  fallback?: () => z.infer<typeof decisionSchema>;
 };
 
 /** @public Register after the route resolves a verified or trusted client identity. */
 export function rateLimit(options: RateLimitOptions, store = consume) {
-  const { namespace, limit, windowMs, identify } = options;
+  const { namespace, limit, windowMs, identify, fallback } = options;
   if (
     !/^[a-z0-9-]+$/.test(namespace) ||
     !Number.isSafeInteger(limit) ||
@@ -94,13 +95,19 @@ export function rateLimit(options: RateLimitOptions, store = consume) {
     }
 
     const digest = createHash("sha256").update(identity).digest("hex");
-    let allowed: 0 | 1;
-    let retryMs: number;
+    let result: unknown;
     try {
-      [allowed, retryMs] = decisionSchema.parse(
-        await store(`rate-limit:v1:${namespace}:${digest}`, windowMs, limit),
+      result = await store(
+        `rate-limit:v1:${namespace}:${digest}`,
+        windowMs,
+        limit,
       );
     } catch {
+      result = fallback?.();
+    }
+
+    const decision = decisionSchema.safeParse(result);
+    if (!decision.success) {
       return apiError(
         context,
         503,
@@ -109,6 +116,7 @@ export function rateLimit(options: RateLimitOptions, store = consume) {
       );
     }
 
+    const [allowed, retryMs] = decision.data;
     if (!allowed) {
       context.header(
         "Retry-After",

@@ -1,0 +1,3 @@
+CREATE INDEX "domains_publication_order_idx" ON "domains" USING btree ("is_published","created_at","id");--> statement-breakpoint
+CREATE INDEX "problem_statements_publication_order_idx" ON "problem_statements" USING btree ("is_published","created_at","id");--> statement-breakpoint
+CREATE INDEX "problem_statements_domain_publication_order_idx" ON "problem_statements" USING btree ("domain_id","is_published","created_at","id");
