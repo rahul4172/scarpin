@@ -65,7 +65,7 @@ docker compose exec -T postgres psql -U innofusion -d innofusion -c "
 "
 ```
 
-Expect Redis to return `PONG`, both SQS URLs to appear, and MinIO to return HTTP `403` for anonymous bucket listing. Substitute the configured bucket if you changed `R2_BUCKET_NAME`. With the auth migration applied, the database has thirteen public tables, eight enums, thirteen primary keys, fifteen foreign keys, ten unique constraints, and one check constraint.
+Expect Redis to return `PONG`, both SQS URLs to appear, and MinIO to return HTTP `403` for anonymous bucket listing. Substitute the configured bucket if you changed `R2_BUCKET_NAME`. With all migrations applied, the database has fifteen public tables, eight enums, fifteen primary keys, nineteen foreign keys, ten unique constraints, and two check constraints.
 
 To check seed repeatability, run `just db-seed` twice and confirm each fixture appears once:
 
@@ -554,6 +554,173 @@ Both public endpoints share a limit of 120 requests per minute per trusted clien
    ```
 
    Expect two creates, two publishes, one update, and one unpublish. The `503` produces no row. When finished, exit the second shell to remove its cookie file, press Ctrl+C in the app shell, and run `just docker-down`.
+
+### Test issue #6 on Ubuntu
+
+The upload API accepts PDF, PPT, and PPTX metadata with a matching filename extension. The upper limit is 10 MiB (10,485,760 bytes). A lower `MAX_UPLOAD_SIZE_BYTES` value applies to both signing and completion. Set `SUBMISSION_DEADLINE_UTC` to the event's cutoff as an ISO 8601 UTC timestamp ending in `Z`. Leave it blank to close new uploads. A signed PUT expires at the configured TTL or earlier if the deadline is near.
+
+| Request | Expected result |
+| --- | --- |
+| `POST /api/submissions/upload-url` | `200` with `uploadUrl`, `objectKey`, and required headers. The leader supplies the team, problem, filename, MIME type, exact byte count, and SHA-256 claim. |
+| Signed PUT to storage | Send the original file as the body with the returned headers. A browser supplies the signed content length when it sends a `File`. A second PUT to the same key fails the create-only condition. |
+| `POST /api/submissions/complete` | `202` for a new submission and file in `PENDING_SCAN`. A retry for the same upload returns the existing records with `200`; a different upload loses with `409 SUBMISSION_EXISTS`. |
+| `GET /api/submissions/status?teamId=<id>` | An active team member can read status. The API returns `{ "submission": null }` before completion. |
+
+Non-leaders receive `403 TEAM_LEADER_REQUIRED` when signing or completing. Completion checks the leader, selected problem, deadline, upload ownership, stored MIME, and exact byte count. The file remains pending until issue #7's scanner verifies the bytes and checksum. A rejected file still belongs to the team's existing submission. A subsequent replacement flow must preserve that same submission record.
+
+1. On Ubuntu, use a disposable development checkout. Install `jq` if needed with `sudo apt-get install -y jq`. Once the feature branch is available on GitHub, prepare the checkout.
+
+   ```bash
+   git fetch origin
+   git switch feat/6-r2-upload
+   umask 077
+   just setup
+   chmod 600 .env
+   openssl rand -hex 32
+   date -u -d '+1 hour' '+%Y-%m-%dT%H:%M:%SZ'
+   ```
+
+   Put the generated secret and temporary deadline into `BETTER_AUTH_SECRET` and `SUBMISSION_DEADLINE_UTC` in `.env`. For the loopback smoke test, use `http://localhost:3000` for `APP_URL`, `NEXT_PUBLIC_APP_URL`, and `BETTER_AUTH_URL`, with `AUTH_TRUST_PROXY=false`. Keep the Compose MinIO and LocalStack URLs.
+
+   ```bash
+   docker compose --env-file .env config --quiet
+   just docker-up
+   just db-migrate
+   just db-seed
+   just ci
+   SCARPIN_SUBMISSIONS_TEST_DB=1 SCARPIN_SUBMISSIONS_TEST_STORAGE=1 BETTER_AUTH_TELEMETRY=false \
+     bun test src/modules/submissions
+   bun run dev --hostname 127.0.0.1 --port 3000
+   ```
+
+   The opt-in test uses a disposable database and bucket. It creates fixtures and briefly adds a database constraint to verify rollback. GitHub Actions runs this test against disposable PostgreSQL and MinIO, with a simulated SQS failure.
+
+2. In a second Ubuntu shell in the same checkout, start the scan-job dispatcher. Leave it running for the smoke test.
+
+   ```bash
+   just worker-file-scan-dispatch
+   ```
+
+3. In a third Bash shell, create a participant and team, then upload a small PDF from the Ubuntu server directly to MinIO. The domain and problem IDs below are from `just db-seed`. The fixture uses the allowed file metadata to test transport. Use a genuine PDF for the future scanner smoke test.
+
+   ```bash
+   set -euo pipefail
+   umask 077
+   base=http://localhost:3000
+   cookie=$(mktemp)
+   file=$(mktemp --suffix=.pdf)
+   trap 'rm -f "$cookie" "$file"' EXIT
+   printf '%s\n' '%PDF-1.4' '%%EOF' > "$file"
+   email="submission-$(date +%s)-$$@example.com"
+
+   curl -fsS "$base/api/health"
+   openssl rand -hex 24 | tr -d '\n' \
+     | jq -Rs --arg email "$email" '{fullName:"Submission Smoke",$email,password:.}' \
+     | curl -fsS -c "$cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
+       --data-binary @- "$base/api/auth/sign-up" > /dev/null
+
+   team_id=$(jq -n '{name:"Submission Smoke",domain_id:"503bd4d1-3d89-4656-a3f1-d63d90654ef1"}' \
+     | curl -fsS -b "$cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
+       --data-binary @- "$base/api/teams" | jq -er '.team_id')
+   size=$(stat -c '%s' "$file")
+   checksum=$(sha256sum "$file" | cut -d ' ' -f 1)
+   signed=$(jq -n --arg teamId "$team_id" --argjson sizeBytes "$size" --arg checksumSha256 "$checksum" \
+     '{$teamId,problemStatementId:"c08442e6-b54f-4a03-9fb8-ca63c4dd79de",
+       filename:"smoke.pdf",mimeType:"application/pdf",$sizeBytes,$checksumSha256}' \
+     | curl -fsS -b "$cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
+       --data-binary @- "$base/api/submissions/upload-url")
+   object_key=$(jq -er '.objectKey' <<< "$signed")
+   upload_url=$(jq -er '.uploadUrl' <<< "$signed")
+   unset signed
+
+   direct_put() {
+     printf 'url = "%s"\n' "$upload_url" \
+       | curl -sS --config - -o /dev/null -w '%{http_code}' --upload-file "$file" \
+         -H 'Content-Type: application/pdf' -H 'If-None-Match: *'
+   }
+   test "$(direct_put)" = 200
+   test "$(direct_put)" = 412
+   unset upload_url
+   ```
+
+4. Complete and replay the upload. Verify `PENDING_SCAN` and the scan message. To exercise recovery, stop `localstack` immediately before completion on the disposable stack. The completion still returns the durable pending submission. Restore LocalStack and recreate the test queue if needed. Allow at least 30 seconds for the next dispatch attempt.
+
+   ```bash
+   complete() {
+     jq -n --arg teamId "$team_id" --arg objectKey "$object_key" \
+       '{$teamId,$objectKey,projectTitle:"Upload Smoke",abstract:"Smoke abstract",description:"Smoke description"}' \
+       | curl -fsS -b "$cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
+         --data-binary @- "$base/api/submissions/complete"
+   }
+   initial=$(complete)
+   test "$(complete | jq -S -c .)" = "$(jq -S -c . <<< "$initial")"
+   file_id=$(jq -er '.fileId' <<< "$initial")
+   curl -fsS -b "$cookie" "$base/api/submissions/status?teamId=$team_id" \
+     | jq -e --arg id "$file_id" '.submission | .fileId == $id and .status == "PENDING_SCAN" and .scanStatus == "PENDING_SCAN"'
+   ```
+
+   If you stopped LocalStack, restore it before checking the message.
+
+   ```bash
+   docker compose up -d --wait localstack
+   docker compose exec -T localstack awslocal sqs create-queue --queue-name file-scan
+   ```
+
+   ```bash
+   docker compose exec -T localstack awslocal sqs receive-message \
+     --queue-url http://localhost:4566/queue/us-east-1/000000000000/file-scan \
+     --wait-time-seconds 20 --query 'Messages[].Body' --output json \
+     | jq -e --arg id "$file_id" 'any((. // [])[] | fromjson; .version == 1 and .type == "file-scan" and .jobId == $id)'
+   ```
+
+   Repeat the receive if the dispatcher is still in its retry delay. Receiving the message temporarily hides it from other consumers. It does not delete it.
+
+5. For college-server deployment, keep the Cloudflare bucket private. Set `R2_ACCOUNT_ID` and use credentials scoped to the submission bucket. Clear `R2_ENDPOINT_URL` to select Cloudflare R2, and set `SQS_FILE_SCAN_QUEUE_URL` to the deployment's scan queue. Use separate queue credentials and grant the dispatcher `SendMessage` on that queue. In R2's bucket CORS settings, replace the example origin with the exact HTTPS app origin.
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://your-app.example"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["Content-Type", "If-None-Match"],
+       "MaxAgeSeconds": 300
+     }
+   ]
+   ```
+
+   Use the web deployment steps below to build and start Next.js. Run the dispatcher as a separate long-running process on the same server. For example, create `/etc/systemd/system/innofusion-file-scan-dispatch.service` with your account and paths substituted.
+
+   ```ini
+   [Unit]
+   Description=InnoFusion file-scan outbox dispatcher
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   User=YOUR_SERVER_USER
+   WorkingDirectory=/ABSOLUTE/PATH/TO/scarpin
+   EnvironmentFile=/ABSOLUTE/PATH/TO/scarpin/.env
+   ExecStart=/ABSOLUTE/PATH/TO/bun src/workers/dispatch-file-scans.ts
+   Restart=on-failure
+   RestartSec=5
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   command -v bun
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now innofusion-file-scan-dispatch
+   sudo systemctl status innofusion-file-scan-dispatch
+   sudo journalctl -u innofusion-file-scan-dispatch -n 40
+   ```
+
+   Run `just cleanup-submission-uploads` regularly on the server. Each run deletes up to 50 unclaimed objects whose PUT URLs expired more than 24 hours ago. It checks that no submission file refers to the key. Increase the run frequency if expired intents accumulate. Reserve lifecycle rules for data you can expire independently since the `submissions/` prefix also contains committed artifacts.
+
+   The outbox retries unresolved sends after 30 seconds. The same file is always published with the same job ID. The scanner must handle duplicate deliveries, including a send accepted by SQS before the dispatcher records success.
+
+   To finish the disposable smoke test, exit the third shell, stop the dispatcher and app with Ctrl+C, then run `just docker-down`.
 
 ### Serve the Ubuntu deployment over HTTPS
 
