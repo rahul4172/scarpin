@@ -5,8 +5,18 @@ import { type AuthEnv, requireSession } from "../../server/middleware/auth";
 import { requireOrigin } from "../../server/middleware/origin";
 import { requireRole } from "../../server/middleware/rbac";
 import { validate } from "../../server/middleware/validate";
-import { emptySubmissionQuery, uploadInput } from "./schema";
-import { issueUpload, SubmissionError } from "./service";
+import {
+  completeInput,
+  emptySubmissionQuery,
+  submissionStatusQuery,
+  uploadInput,
+} from "./schema";
+import {
+  completeSubmission,
+  getSubmissionStatus,
+  issueUpload,
+  SubmissionError,
+} from "./service";
 
 export const submissionRoutes = new Hono<AuthEnv>();
 
@@ -17,7 +27,7 @@ submissionRoutes.use("*", async (context, next) => {
 submissionRoutes.use("*", requireSession, requireRole("PARTICIPANT"));
 
 const metadataBody = bodyLimit({
-  maxSize: 32 * 1024,
+  maxSize: 64 * 1024,
   onError: (context) =>
     apiError(
       context,
@@ -29,11 +39,11 @@ const metadataBody = bodyLimit({
 
 async function respond<T>(
   context: Context<AuthEnv>,
-  status: 200 | 201 | 202,
-  operation: () => Promise<T>,
+  operation: () => Promise<{ body: T; status: 200 | 202 }>,
 ) {
   try {
-    return context.json(await operation(), status);
+    const { body, status } = await operation();
+    return context.json(body, status);
   } catch (error) {
     if (error instanceof SubmissionError) {
       return apiError(context, error.status, error.code, error.message);
@@ -49,7 +59,41 @@ submissionRoutes.post(
   validate("query", emptySubmissionQuery),
   validate("json", uploadInput),
   (context) =>
-    respond(context, 200, () =>
-      issueUpload(context.var.principal.userId, context.req.valid("json")),
-    ),
+    respond(context, async () => ({
+      body: await issueUpload(
+        context.var.principal.userId,
+        context.req.valid("json"),
+      ),
+      status: 200,
+    })),
+);
+
+submissionRoutes.post(
+  "/complete",
+  requireOrigin,
+  metadataBody,
+  validate("query", emptySubmissionQuery),
+  validate("json", completeInput),
+  (context) =>
+    respond(context, async () => {
+      const { submission, created } = await completeSubmission(
+        context.var.principal.userId,
+        context.req.valid("json"),
+        context.var.requestId,
+      );
+      return { body: submission, status: created ? 202 : 200 };
+    }),
+);
+
+submissionRoutes.get(
+  "/status",
+  validate("query", submissionStatusQuery),
+  (context) =>
+    respond(context, async () => ({
+      body: await getSubmissionStatus(
+        context.var.principal.userId,
+        context.req.valid("query").teamId,
+      ),
+      status: 200,
+    })),
 );

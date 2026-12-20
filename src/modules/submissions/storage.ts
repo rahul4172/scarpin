@@ -1,5 +1,10 @@
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import {
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3ServiceException,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { z } from "zod";
 import { loadRuntimeEnv } from "../../lib/env";
 import { getR2Client } from "../../lib/r2";
 
@@ -38,4 +43,36 @@ export async function signUpload(input: UploadSignature) {
     // A browser supplies Content-Length automatically when the body is a File.
     headers: { "Content-Type": input.mimeType, "If-None-Match": "*" },
   };
+}
+
+const objectMetadata = z.object({
+  ContentLength: z.int().nonnegative(),
+  ContentType: z.string().min(1),
+  ETag: z
+    .string()
+    .max(256)
+    .regex(/^"[^"\r\n]+"$/),
+  LastModified: z.date(),
+});
+
+export async function inspectUpload(objectKey: string) {
+  const env = loadRuntimeEnv();
+  try {
+    const result = await getR2Client(env).send(
+      new HeadObjectCommand({
+        Bucket: env.R2_BUCKET_NAME,
+        Key: objectKey,
+      }),
+      { abortSignal: AbortSignal.timeout(4000) },
+    );
+    return objectMetadata.parse(result);
+  } catch (error) {
+    if (
+      error instanceof S3ServiceException &&
+      error.$metadata.httpStatusCode === 404
+    ) {
+      return null;
+    }
+    throw error;
+  }
 }

@@ -9,6 +9,7 @@ const formats = {
 
 const uuid = z.uuid().toLowerCase();
 export const emptySubmissionQuery = z.strictObject({});
+export const submissionStatusQuery = z.strictObject({ teamId: uuid });
 export const uploadInput = z
   .strictObject({
     teamId: uuid,
@@ -35,3 +36,14 @@ export const uploadInput = z
       value.filename.toLowerCase().endsWith(formats[value.mimeType]),
     { path: ["filename"], message: "File extension must match the MIME type." },
   );
+
+export const completeInput = z.strictObject({
+  teamId: uuid,
+  objectKey: z
+    .string()
+    .max(100)
+    .regex(/^submissions\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/),
+  projectTitle: z.string().trim().min(1).max(160),
+  abstract: z.string().trim().min(1).max(2000),
+  description: z.string().trim().min(1).max(5000),
+});
