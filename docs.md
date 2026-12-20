@@ -373,10 +373,11 @@ Team creation commits the new team and its leader membership together. Both memb
    register() {
      local role=$1 cookie=$2 password
      password=$(openssl rand -hex 24)
-     curl -fsS -c "$cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
-       --data "$(jq -n --arg fullName "Teams Smoke $role" \
-         --arg email "teams-$role-$fixture@example.com" --arg password "$password" \
-         '{$fullName,$email,$password}')" "$base/api/auth/sign-up" > /dev/null
+     printf '%s' "$password" \
+       | jq -Rs --arg fullName "Teams Smoke $role" \
+         --arg email "teams-$role-$fixture@example.com" '{$fullName,$email,password:.}' \
+       | curl -fsS -c "$cookie" -H "Origin: $base" -H 'Content-Type: application/json' \
+         --data-binary @- "$base/api/auth/sign-up" > /dev/null
    }
 
    curl -fsS "$base/api/health"
@@ -392,10 +393,11 @@ Team creation commits the new team and its leader membership together. Both memb
    unset team
 
    for expected in 201 200; do
-     status=$(curl -fsS -o /dev/null -w '%{http_code}' -b "$member_cookie" \
-       -H "Origin: $base" -H 'Content-Type: application/json' \
-       --data "$(jq -n --arg invite_code "$invite_code" '{$invite_code}')" \
-       "$base/api/teams/$team_id/members/accept")
+     status=$(printf '%s' "$invite_code" \
+       | jq -Rs '{invite_code:.}' \
+       | curl -fsS -o /dev/null -w '%{http_code}' -b "$member_cookie" \
+         -H "Origin: $base" -H 'Content-Type: application/json' \
+         --data-binary @- "$base/api/teams/$team_id/members/accept")
      test "$status" = "$expected"
    done
    unset invite_code
