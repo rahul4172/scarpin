@@ -1,11 +1,15 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { getDatabase } from "../../db";
 import { domains, teamMembers, teams } from "../../db/schema";
 import {
+  addMember,
+  countMembers,
   findActiveMembership,
+  findMembership,
   lockParticipant,
+  lockTeam,
   type TeamTransaction,
 } from "./repository";
 import type { createTeamInput } from "./schema";
@@ -20,6 +24,8 @@ const outcomes = {
     status: 409,
     message: "You already belong to an active team.",
   },
+  INVALID_INVITE: { status: 404, message: "Team invitation is invalid." },
+  TEAM_FULL: { status: 409, message: "This team already has four members." },
 } as const;
 
 export class TeamError extends Error {
@@ -73,5 +79,43 @@ export function createTeam(
       .insert(teamMembers)
       .values({ teamId: team.team_id, userId, teamRole: "LEADER" });
     return team;
+  });
+}
+
+function matchesInvite(expected: string, supplied: string) {
+  const stored = Buffer.from(expected);
+  const candidate = Buffer.from(supplied);
+  return (
+    stored.length === candidate.length && timingSafeEqual(stored, candidate)
+  );
+}
+
+export function acceptTeamInvite(
+  userId: string,
+  teamId: string,
+  inviteCode: string,
+) {
+  return getDatabase().db.transaction(async (tx) => {
+    await requireLockedParticipant(tx, userId);
+    const team = await lockTeam(tx, teamId);
+    if (
+      team?.status !== "ACTIVE" ||
+      !matchesInvite(team.inviteCode, inviteCode)
+    ) {
+      throw new TeamError("INVALID_INVITE");
+    }
+
+    const existing = await findMembership(tx, teamId, userId);
+    if (existing) return { membership: existing, created: false };
+
+    if (await findActiveMembership(tx, userId)) {
+      throw new TeamError("ACTIVE_TEAM_EXISTS");
+    }
+    if ((await countMembers(tx, teamId)) >= 4) {
+      throw new TeamError("TEAM_FULL");
+    }
+
+    const membership = await addMember(tx, teamId, userId);
+    return { membership, created: true };
   });
 }

@@ -4,8 +4,13 @@ import { type AuthEnv, requireSession } from "../../server/middleware/auth";
 import { requireOrigin } from "../../server/middleware/origin";
 import { requireRole } from "../../server/middleware/rbac";
 import { validate } from "../../server/middleware/validate";
-import { createTeamInput, emptyTeamsQuery } from "./schema";
-import { createTeam, TeamError } from "./service";
+import {
+  acceptInviteInput,
+  createTeamInput,
+  emptyTeamsQuery,
+  teamParams,
+} from "./schema";
+import { acceptTeamInvite, createTeam, TeamError } from "./service";
 
 export const teamRoutes = new Hono<AuthEnv>();
 
@@ -43,4 +48,21 @@ teamRoutes.post(
       ),
       status: 201,
     })),
+);
+
+teamRoutes.post(
+  "/:id/members/accept",
+  requireOrigin,
+  validate("param", teamParams),
+  validate("query", emptyTeamsQuery),
+  validate("json", acceptInviteInput),
+  (context) =>
+    respond(context, async () => {
+      const { membership, created } = await acceptTeamInvite(
+        context.var.principal.userId,
+        context.req.valid("param").id,
+        context.req.valid("json").invite_code,
+      );
+      return { body: membership, status: created ? 201 : 200 };
+    }),
 );
