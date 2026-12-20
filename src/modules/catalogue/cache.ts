@@ -1,34 +1,53 @@
 import { createHash, randomUUID } from "node:crypto";
 import { trace } from "@opentelemetry/api";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { getDatabase } from "../../db";
 import { loadRuntimeEnv } from "../../lib/env";
 import { log } from "../../lib/logger";
 import { runRedisCommand } from "../../lib/redis";
 
-const stateKey = "catalogue:v1:state";
-const keyPrefix = "catalogue:v1:list:";
+const stateKey = "catalogue:v1:{public}:state";
+const keyPrefix = "catalogue:v1:{public}:list:";
+// Reserve this application advisory lock for catalogue writers and fence recovery.
+const catalogueLock = sql`52703981, 5`;
 
 const lookup = `
 local state = redis.call('GET', KEYS[1])
 if not state then
-  state = ARGV[1]
-  redis.call('SET', KEYS[1], state)
+  return {2}
 end
 if string.sub(state, 1, 6) == 'write:' then
   return {0, state}
 end
-local payload = redis.call('GET', ARGV[2] .. state .. ':' .. ARGV[3])
+local entry = redis.call('HMGET', KEYS[2], 'generation', 'payload')
+local payload = false
+if entry[1] == state then
+  payload = entry[2]
+end
 return {1, state, payload}
 `;
 
 const storeIfCurrent = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then
-  return redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+  redis.call('HSET', KEYS[2], 'generation', ARGV[1], 'payload', ARGV[2])
+  redis.call('EXPIRE', KEYS[2], ARGV[3])
+  return 1
 end
-return false
+return 0
 `;
 
+const rotateGeneration = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  redis.call('SET', KEYS[1], ARGV[2])
+  return 1
+end
+return 0
+`;
+
+const changeReply = z.union([z.literal(0), z.literal(1)]);
 const lookupReply = z.union([
+  z.tuple([z.literal(2)]),
   z.tuple([z.literal(0), z.templateLiteral(["write:", z.uuid()])]),
   z.tuple([z.literal(1), z.uuid(), z.string().nullable()]),
 ]);
@@ -41,27 +60,91 @@ type CacheStore = {
     payload: string,
     ttl: number,
   ) => Promise<unknown>;
+  recover: (fence?: string) => Promise<boolean>;
 };
 
 const redisStore: CacheStore = {
   async read(variant) {
     const value = await runRedisCommand((redis) =>
       redis.eval(lookup, {
-        keys: [stateKey],
-        arguments: [randomUUID(), keyPrefix, variant],
+        keys: [stateKey, `${keyPrefix}${variant}`],
       }),
     );
     return lookupReply.parse(value);
   },
-  write(variant, generation, payload, ttl) {
-    return runRedisCommand((redis) =>
+  async write(variant, generation, payload, ttl) {
+    const value = await runRedisCommand((redis) =>
       redis.eval(storeIfCurrent, {
-        keys: [stateKey, `${keyPrefix}${generation}:${variant}`],
+        keys: [stateKey, `${keyPrefix}${variant}`],
         arguments: [generation, payload, String(ttl)],
       }),
     );
+    return changeReply.parse(value);
+  },
+  async recover(fence) {
+    return getDatabase().db.transaction(async (tx) => {
+      const result = await tx.execute<{ acquired: boolean }>(
+        sql`select pg_try_advisory_xact_lock(${catalogueLock}) as acquired`,
+      );
+      if (!result.rows[0]?.acquired) return false;
+
+      if (fence) {
+        await finishWrite(fence);
+      } else {
+        // A Redis restart or eviction can discard the fence during a write.
+        // Opening a new generation must also wait until that write releases the lock.
+        const reply = await runRedisCommand((redis) =>
+          redis.set(stateKey, randomUUID(), { NX: true }),
+        );
+        z.literal("OK").nullable().parse(reply);
+      }
+      return true;
+    });
   },
 };
+
+async function finishWrite(fence: string) {
+  const value = await runRedisCommand((redis) =>
+    redis.eval(rotateGeneration, {
+      keys: [stateKey],
+      arguments: [fence, randomUUID()],
+    }),
+  );
+  changeReply.parse(value);
+}
+
+type CatalogueDatabase = ReturnType<typeof getDatabase>["db"];
+export type CatalogueTransaction = Parameters<
+  Parameters<CatalogueDatabase["transaction"]>[0]
+>[0];
+
+export class CatalogueCacheUnavailable extends Error {}
+
+export async function withCatalogueWrite<T>(
+  mutate: (tx: CatalogueTransaction) => Promise<T>,
+) {
+  const fence = `write:${randomUUID()}`;
+  const result = await getDatabase().db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${catalogueLock})`);
+    try {
+      const reply = await runRedisCommand((redis) =>
+        redis.set(stateKey, fence),
+      );
+      z.literal("OK").parse(reply);
+    } catch {
+      throw new CatalogueCacheUnavailable(
+        "Could not establish the catalogue write fence.",
+      );
+    }
+    return mutate(tx);
+  });
+
+  // Compare the token so a delayed completion cannot reopen a newer writer's fence.
+  await finishWrite(fence).catch(() =>
+    log("error", "catalogue.cache_invalidation_failed"),
+  );
+  return result;
+}
 
 function traceCache(outcome: "hit" | "miss" | "bypass" | "invalid") {
   trace.getActiveSpan()?.setAttribute("catalogue.cache", outcome);
@@ -77,8 +160,15 @@ export async function cachedList<T>(
   const variant = createHash("sha256")
     .update(JSON.stringify(filters))
     .digest("hex");
-  const entry = await store.read(variant).catch(() => undefined);
-  if (!entry || entry[0] === 0) {
+  let entry = await store.read(variant).catch(() => undefined);
+  if (entry && entry[0] !== 1) {
+    const recovered = await store.recover(entry[1]).catch(() => {
+      log("error", "catalogue.cache_recovery_failed");
+      return false;
+    });
+    if (recovered) entry = await store.read(variant).catch(() => undefined);
+  }
+  if (!entry || entry[0] !== 1) {
     traceCache("bypass");
     return load();
   }

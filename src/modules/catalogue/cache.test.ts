@@ -4,6 +4,7 @@ import { domainPage } from "./schema";
 
 const generation = "d720a9e0-eed6-41e8-b794-9edc04236950";
 const filters = ["domains", 1, 20];
+const recover = async () => false;
 const page = { items: [], page: 1, limit: 20, hasMore: false };
 
 test("a valid Redis hit answers directly without loading PostgreSQL", async () => {
@@ -15,7 +16,7 @@ test("a valid Redis hit answers directly without loading PostgreSQL", async () =
     JSON.stringify(page),
   ];
   expect(
-    await cachedList(filters, domainPage, load, { read, write }, 45),
+    await cachedList(filters, domainPage, load, { read, write, recover }, 45),
   ).toEqual(page);
   expect(load).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
@@ -36,7 +37,7 @@ test.each([
       payload,
     ];
     expect(
-      await cachedList(filters, domainPage, load, { read, write }, 45),
+      await cachedList(filters, domainPage, load, { read, write, recover }, 45),
     ).toEqual(page);
     expect(load).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith(
@@ -55,8 +56,46 @@ test("a Redis outage bypasses the cache and returns PostgreSQL's result", async 
     throw new Error("redis down");
   };
   expect(
-    await cachedList(filters, domainPage, load, { read, write }, 45),
+    await cachedList(filters, domainPage, load, { read, write, recover }, 45),
   ).toEqual(page);
   expect(load).toHaveBeenCalledTimes(1);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test("a missing generation is recovered before populating the cache", async () => {
+  const read = mock(async (): Promise<[2] | [1, string, null]> => [2]);
+  read.mockResolvedValueOnce([2]).mockResolvedValueOnce([1, generation, null]);
+  const write = mock(async () => {});
+  const recover = mock(async () => true);
+
+  expect(
+    await cachedList(
+      filters,
+      domainPage,
+      async () => page,
+      { read, write, recover },
+      45,
+    ),
+  ).toEqual(page);
+  expect(recover).toHaveBeenCalledWith(undefined);
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
+test("a fence held by an active writer bypasses Redis without filling it", async () => {
+  const fence = `write:${generation}` as const;
+  const read = async (): Promise<[0, typeof fence]> => [0, fence];
+  const write = mock(async () => {});
+  const recover = mock(async () => false);
+
+  expect(
+    await cachedList(
+      filters,
+      domainPage,
+      async () => page,
+      { read, write, recover },
+      45,
+    ),
+  ).toEqual(page);
+  expect(recover).toHaveBeenCalledWith(fence);
   expect(write).not.toHaveBeenCalled();
 });

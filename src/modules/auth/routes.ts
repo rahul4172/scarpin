@@ -4,6 +4,7 @@ import { loadAuthEnv } from "../../lib/env";
 import { apiError } from "../../server/errors";
 import { clientAddress, requireSession } from "../../server/middleware/auth";
 import type { ApiEnv } from "../../server/middleware/observability";
+import { requireOrigin } from "../../server/middleware/origin";
 import { rateLimit } from "../../server/middleware/rate-limit";
 import { validate } from "../../server/middleware/validate";
 import { authBasePath, getAuth, trustedIpHeader } from "./config";
@@ -11,19 +12,6 @@ import { emptyAuthInput, signInSchema, signUpSchema } from "./schema";
 import { authErrorCode, confirmSignOut, credentialResult } from "./service";
 
 const authRoutes = new Hono<ApiEnv>();
-
-const requireOrigin = createMiddleware<ApiEnv>(async (context, next) => {
-  const expectedOrigin = new URL(loadAuthEnv().BETTER_AUTH_URL).origin;
-  if (context.req.header("origin") !== expectedOrigin) {
-    return apiError(
-      context,
-      403,
-      "INVALID_ORIGIN",
-      "The request origin is not authorized.",
-    );
-  }
-  return next();
-});
 
 const limitClient = rateLimit({
   namespace: "auth-client",

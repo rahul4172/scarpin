@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { reportException } from "../lib/sentry";
+import { adminRoutes } from "../modules/admin/routes";
 import { authRoutes } from "../modules/auth/routes";
 import { createCatalogueRoutes } from "../modules/catalogue/routes";
 import { apiError } from "./errors";
@@ -45,5 +46,8 @@ export function createApp(checks = healthChecks) {
     return context.json({ status: "ok", dependencies });
   });
 
-  return app.route("/auth", authRoutes).route("/", createCatalogueRoutes());
+  return app
+    .route("/auth", authRoutes)
+    .route("/", createCatalogueRoutes())
+    .route("/admin", adminRoutes);
 }

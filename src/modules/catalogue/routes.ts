@@ -10,11 +10,13 @@ export function createCatalogueRoutes(
   const routes = new Hono<ApiEnv>();
 
   routes.get("/domains", validate("query", domainsQuery), async (context) => {
+    context.header("Cache-Control", "no-store");
     const result = await services.listDomains(context.req.valid("query"));
     return context.json(result);
   });
 
   routes.get("/problems", validate("query", problemsQuery), async (context) => {
+    context.header("Cache-Control", "no-store");
     const result = await services.listProblems(context.req.valid("query"));
     return context.json(result);
   });
